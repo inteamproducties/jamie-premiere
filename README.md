@@ -16,7 +16,7 @@ De gastpagina en het beheer zijn als demo beschikbaar. De productieversie gebrui
 
 Antwerpen: zaterdag 16 januari 2027, 20 uur, Arenberg. Bron: https://www.inteam-producties.be/jamie-full (6 december 2026). Gent blijft oningevuld totdat de juiste premièrevoorstelling gekozen is.
 
-De vijf projectbestanden zijn op 6 december 2026 geïnstalleerd in het gekoppelde InTeam-project. Google-autorisatie, werkboekinitialisatie en webapp-publicatie moeten nog worden afgerond. Verzending staat standaard uit en evenementen zijn standaard gesloten. De repository bevat geen gastenlijsten, persoonlijke uitnodigingssleutels of aanmeldgegevens.
+Google-autorisatie en werkboekinitialisatie zijn afgerond. Het privébeheer opent vanuit de Sheet en er is één tijdgebonden verwerkingstrigger geïnstalleerd. De accountlogin is geactiveerd en de webapp is gepubliceerd. Een live controle bevestigde dat een fout wachtwoord wordt geweigerd, de juiste login het beheer opent en uitloggen de sessie afsluit. Verzending staat standaard uit en evenementen zijn standaard gesloten. De repository bevat geen gastenlijsten, persoonlijke uitnodigingssleutels of aanmeldgegevens.
 
 ## Lokale voorbeelden
 
@@ -25,12 +25,12 @@ Start `python3 -m http.server 8765 --bind 127.0.0.1` vanuit de repositorymap.
 - Gastpagina: http://127.0.0.1:8765/demo.html?demo=1
 - Beheer: http://127.0.0.1:8765/beheer-demo.html
 
-De demo's gebruiken alleen fictieve gegevens. Het beheer bewaart wijzigingen alleen in geheugen tot herladen. Er worden geen mails verstuurd en er is geen live koppeling tussen beide demo's. De live versie van het beheer opent vanuit de Google Sheet.
+De demo's gebruiken alleen fictieve gegevens. Het beheer bewaart wijzigingen alleen in geheugen tot herladen. Er worden geen mails verstuurd en er is geen live koppeling tussen beide demo's. Het beheer opent vanuit de Google Sheet, of na accountconfiguratie via `beheer.html` en de aparte aanmeldpagina.
 
 ## Installatie vanuit het InTeam-account
 
 1. Open jullie privéwerkboek, of maak een nieuwe Google Sheet in het InTeam-account. Kies **Extensies → Apps Script**.
-2. Plaats beide `.gs`-bestanden uit `apps-script/` in het project: Code.gs en AdminBackend.gs. Voeg twee HTML-bestanden toe met precies de namen **Index** en **Admin** en neem de bijbehorende HTML-bron over.
+2. Plaats de drie `.gs`-bestanden uit `apps-script/` in het project: Code.gs, AdminBackend.gs en AuthBackend.gs. Voeg twee HTML-bestanden toe met precies de namen **Index** en **Admin** en neem de bijbehorende HTML-bron over.
 3. Toon in de projectinstellingen het manifest en neem `apps-script/appsscript.json` over. Dit vraagt toegang tot spreadsheets, externe HTTP-verzoeken, identiteit, de Sheet-interface en triggerbeheer. Er wordt geen Gmail-toegang gevraagd.
 4. Voer **onOpen** uit vanuit de editor en autoriseer vanuit InTeam. Herlaad daarna de Sheet en kies **Jamie première → 1. Werkboek instellen / bijwerken** om `setup_` uit te voeren. De functie registreert dit werkboek en afzenderaccount en installeert één trigger voor `processMailQueue_` om de tien minuten. Bestaande tabbladen en instellingen blijven behouden. Een oude `sendConfirmations_`-trigger wordt vervangen.
 5. Herlaad de Sheet en kies **Jamie première → Beheer openen**. De beveiligde beheersessie is maximaal één uur geldig. Open opnieuw wanneer die verlopen is.
@@ -112,4 +112,18 @@ Geen tickets, stoelnummers of QR-check-in in deze versie. Live Google-autorisati
 
 Het nieuwe subdomein `premieremail.inteam-producties.be` verwijst bij Wix naar de one.com-webhosting. De door one.com voorgeschreven CNAME `_acme-challenge.inteam-producties.be` → `inteam-producties.be.acme.service.one.com` is toegevoegd voor certificaatverificatie bij externe nameservers. HTTPS was bij de laatste controle nog niet actief; one.com noemt tot 24 uur activatietijd. Er zijn geen bestaande website- of mailrecords gewijzigd.
 
-Het private Google-werkboek en het gekoppelde scriptproject bestaan. De bronbestanden en het manifest zijn opgeslagen, maar de Google-toestemming is nog niet verleend. `AdminBackend.gs` heeft een andere basisnaam dan `Admin.html`, omdat de Google-editor gelijke bestandsnamen tussen script en HTML weigert. Verzending blijft uit.
+Het private Google-werkboek en het gekoppelde scriptproject zijn geïnstalleerd en geautoriseerd; de verwerkingstrigger is aanwezig. De accountlogin is geactiveerd en de webapp is gepubliceerd. `AdminBackend.gs` heeft een andere basisnaam dan `Admin.html`, omdat de Google-editor gelijke bestandsnamen tussen script en HTML weigert. Verzending blijft uit.
+
+## Beheerderslogin
+
+Gasten gebruiken hun persoonlijke uitnodigingslink. Het beheer heeft daarnaast een aparte accountlogin via `beheer.html` (doorverwijzing naar de Apps Script-webapp met `?beheer=1`). De beheerpagina wordt niet als iframe aangeboden. De Google Sheet blijft privé; het bestaande beheer via het Sheet-menu blijft beschikbaar voor bevoegde Google-gebruikers.
+
+De browser leidt een wachtwoordbewijs af met Web Crypto PBKDF2-HMAC-SHA256, 600.000 iteraties en een willekeurig zout. De server bewaart alleen de SHA-256-hash van dat bewijs in de private Script Property `ADMIN_LOGIN`. Het bewijs zelf is gevoelig, wordt alleen via Google HTTPS verzonden en komt niet in URL's of browseropslag. Het wachtwoord wordt niet opgeslagen. Sessies staan alleen in het browsergeheugen en de servercache, verlopen na één uur en worden bij uitloggen serverzijdig ingetrokken. Acht foute aanmeldpogingen blokkeren de accountlogin voor de rest van het lopende kwartier. Deze accountbrede blokkering blijft behouden wanneer de cache wordt leeggemaakt.
+
+Maak de private configuratie op je eigen computer met `python3 scripts/create-admin-account.py /tmp/jamie-admin-account.json`. Het script vraagt gebruikersnaam en wachtwoord interactief; het wachtwoord wordt niet getoond of opgeslagen. Plaats uitsluitend de inhoud van het resulterende private bestand in de Script Property `ADMIN_LOGIN`. Zet deze configuratie, het wachtwoord en wachtwoordbewijzen nooit op GitHub. Verwijder daarna het tijdelijke bestand. Een gewijzigde of verwijderde accountconfiguratie maakt bestaande accountsessies ongeldig.
+
+Authenticatie- en reservatietests: `node --test tests/*.test.cjs`. De tests controleren geweigerde toegang, foutpogingen, sessieverloop, accountwijzigingen, uitloggen en onafhankelijke vergelijking van de browserafleiding. De live aanmeld-/uitlogtest slaagde op 6 december 2026.
+
+Beheerlink: https://inteamproducties.github.io/jamie-premiere/beheer.html
+
+De publieke uitnodigings-URL in de Sheet is ingesteld op `https://inteamproducties.github.io/jamie-premiere/`. Gastgegevens, accountconfiguratie en echte wachtwoorden staan uitsluitend buiten deze repository. Versturen staat nog uit; de one.com-koppeling vereist nog private serverconfiguratie en een werkend HTTPS-certificaat.

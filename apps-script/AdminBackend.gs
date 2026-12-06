@@ -1,4 +1,4 @@
-/* Privébeheer: de enige publieke dispatcher vereist een kortlevende sessie én Google-identiteit. */
+/* Privébeheer: iedere beheeractie vereist een geldige account- of Google-sessie. */
 const QUEUE_HEADERS_=['ID','Type','Gast sleutel','Status','Aangemaakt','Verstuurd','Fout'];
 function openAdmin_() {
   const email=Session.getActiveUser().getEmail();
@@ -10,6 +10,7 @@ function openAdmin_() {
 }
 function requireAdmin_(session) {
   if(typeof session!=='string'||!/^[a-f0-9-]{72}$/.test(session)) throw new Error('Geen toegang tot het beheer.');
+  const account=accountSession_(session);if(account)return account;
   const saved=CacheService.getScriptCache().get('admin:'+session),email=Session.getActiveUser().getEmail();
   if(!saved||!email) throw new Error('Je beheersessie is verlopen. Open het beheer opnieuw vanuit de Sheet.');
   const auth=JSON.parse(saved);if(auth.email!==email||auth.expires<Date.now()) throw new Error('Geen toegang tot deze beheersessie.');

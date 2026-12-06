@@ -147,6 +147,10 @@ function sendConfirmations_() {
   });
 }
 function doGet(e) {
+  if(e&&e.parameter&&e.parameter.beheer==='1'){
+    const t=HtmlService.createTemplateFromFile('Admin');t.session='';
+    return t.evaluate().setTitle('Jamie · Beheer aanmelden').addMetaTag('viewport','width=device-width, initial-scale=1');
+  }
   const t=HtmlService.createTemplateFromFile('Index');
   return t.evaluate().setTitle('Jouw première · Jamie').addMetaTag('viewport','width=device-width, initial-scale=1').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
