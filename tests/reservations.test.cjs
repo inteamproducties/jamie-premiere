@@ -1,6 +1,6 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const vm=require('node:vm');const fs=require('node:fs');
 const crypto=require('node:crypto');
-const source=fs.readFileSync(__dirname+'/../apps-script/Code.gs','utf8')+'\n'+fs.readFileSync(__dirname+'/../apps-script/Admin.gs','utf8');
+const source=fs.readFileSync(__dirname+'/../apps-script/Code.gs','utf8')+'\n'+fs.readFileSync(__dirname+'/../apps-script/AdminBackend.gs','utf8');
 function fixture(){
  const key='12345678-1234-1234-1234-123456789abc'.repeat(2);
  const guest=['Jan','jan@example.com','antwerpen',2,key,'https://example.com/?uitnodiging='+key,'',0,'','','','',true,''];

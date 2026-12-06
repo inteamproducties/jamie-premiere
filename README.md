@@ -16,7 +16,7 @@ De gastpagina en het beheer zijn als demo beschikbaar. De productieversie gebrui
 
 Antwerpen: zaterdag 16 januari 2027, 20 uur, Arenberg. Bron: https://www.inteam-producties.be/jamie-full (6 december 2026). Gent blijft oningevuld totdat de juiste premièrevoorstelling gekozen is.
 
-De live Google-koppeling moet nog worden geïnstalleerd en geautoriseerd. Verzending staat standaard uit en evenementen zijn standaard gesloten. De repository bevat geen gastenlijsten, persoonlijke uitnodigingssleutels of aanmeldgegevens.
+De vijf projectbestanden zijn op 6 december 2026 geïnstalleerd in het gekoppelde InTeam-project. Google-autorisatie, werkboekinitialisatie en webapp-publicatie moeten nog worden afgerond. Verzending staat standaard uit en evenementen zijn standaard gesloten. De repository bevat geen gastenlijsten, persoonlijke uitnodigingssleutels of aanmeldgegevens.
 
 ## Lokale voorbeelden
 
@@ -30,9 +30,9 @@ De demo's gebruiken alleen fictieve gegevens. Het beheer bewaart wijzigingen all
 ## Installatie vanuit het InTeam-account
 
 1. Open jullie privéwerkboek, of maak een nieuwe Google Sheet in het InTeam-account. Kies **Extensies → Apps Script**.
-2. Plaats beide `.gs`-bestanden uit `apps-script/` in het project: Code.gs en Admin.gs. Voeg twee HTML-bestanden toe met precies de namen **Index** en **Admin** en neem de bijbehorende HTML-bron over.
+2. Plaats beide `.gs`-bestanden uit `apps-script/` in het project: Code.gs en AdminBackend.gs. Voeg twee HTML-bestanden toe met precies de namen **Index** en **Admin** en neem de bijbehorende HTML-bron over.
 3. Toon in de projectinstellingen het manifest en neem `apps-script/appsscript.json` over. Dit vraagt toegang tot spreadsheets, externe HTTP-verzoeken, identiteit, de Sheet-interface en triggerbeheer. Er wordt geen Gmail-toegang gevraagd.
-4. Voer **setup_** uit vanuit de editor en autoriseer vanuit InTeam. De functie registreert dit werkboek en afzenderaccount en installeert één trigger voor `processMailQueue_` om de tien minuten. Bestaande tabbladen en instellingen blijven behouden. Een oude `sendConfirmations_`-trigger wordt vervangen.
+4. Voer **onOpen** uit vanuit de editor en autoriseer vanuit InTeam. Herlaad daarna de Sheet en kies **Jamie première → 1. Werkboek instellen / bijwerken** om `setup_` uit te voeren. De functie registreert dit werkboek en afzenderaccount en installeert één trigger voor `processMailQueue_` om de tien minuten. Bestaande tabbladen en instellingen blijven behouden. Een oude `sendConfirmations_`-trigger wordt vervangen.
 5. Herlaad de Sheet en kies **Jamie première → Beheer openen**. De beveiligde beheersessie is maximaal één uur geldig. Open opnieuw wanneer die verlopen is.
 6. Controleer bij Premières de datum/uur, locatie, adres, capaciteit en antwoorddeadline. De deadline wordt in Brusselse tijd ingevoerd. Capaciteit 0 betekent onbeperkt. Open de reservaties wanneer de gegevens klaar zijn. Het script weigert een capaciteit onder het aantal reeds bevestigde plaatsen.
 7. Publiceer de Apps Script-webapp via **Implementeren → Nieuwe implementatie → Web-app**, uitvoeren als eigenaar en toegankelijk voor iedereen. De gastpagina vraagt geen Google-login. Publicatie moet apart worden goedgekeurd: dit maakt uitsluitend de uitnodigingsinterface bereikbaar; de Sheet blijft privé.
@@ -71,7 +71,7 @@ Selecteer gasten en bekijk de persoonlijke uitnodiging vooraf. **Klaarzetten** s
 - Antwoord wijzigen vervangt de bestaande reservatie. Een identieke herhaalde bevestiging maakt geen nieuwe reservatie of bevestigingsmail. Een wijziging zet één bevestigingsmail klaar met de nieuwste gegevens.
 - De verzendtrigger en handmatige verwerking werken alleen vanuit het account dat setup_ uitvoerde. Andere bevoegde Sheet-editors kunnen gasten beheren, maar verzenden niet vanuit hun eigen account.
 
-De afzendernaam is InTeam Producties. Afzender en antwoordadres zijn vast `premiere@inteam-producties.be`. Mails worden via een aparte PHP-service op one.com aangeboden aan de maildienst. Google Apps Script verstuurt geen Gmail-mails en krijgt geen mailboxwachtwoord. De zichtbare verzendlimiet is een ingestelde lokale limiet over de afgelopen 24 uur, geen Google-quotum en geen garantie van one.com's limiet. De service staat nog niet live.
+De afzendernaam is InTeam Producties. Afzender en antwoordadres zijn vast `premiere@inteam-producties.be`. Mails worden via een aparte PHP-service op one.com aangeboden aan de maildienst. Google Apps Script verstuurt geen Gmail-mails en krijgt geen mailboxwachtwoord. De zichtbare verzendlimiet is een ingestelde lokale limiet over de afgelopen 24 uur, geen Google-quotum en geen garantie van one.com's limiet. De servicebestanden zijn geplaatst op one.com, maar de private configuratie en een werkend HTTPS-certificaat ontbreken nog; de verzending is nog niet operationeel.
 
 ## one.com-verzendservice
 
@@ -107,3 +107,9 @@ De echte website-integratie moet nog worden uitgevoerd en op mobiel getest. De i
 `node --test tests/reservations.test.cjs` test uitnodigingen, privégegevens, limieten, capaciteit, deadline, wijzigen/afmelden, formule-injectie, beheerautorisatie, import, wachtrij, quota, fouten, herinneringen en annuleren met gemockte Google-services. De demo is in de browser gecontroleerd op toevoegen, importfouten, mailvoorbeelden, klaarzetten en annuleren.
 
 Geen tickets, stoelnummers of QR-check-in in deze versie. Live Google-autorisatie, verzendtrigger, mailaflevering en de volledige iframeketen zijn nog niet geverifieerd.
+
+## Installatievoortgang 6 december 2026
+
+Het nieuwe subdomein `premieremail.inteam-producties.be` verwijst bij Wix naar de one.com-webhosting. De door one.com voorgeschreven CNAME `_acme-challenge.inteam-producties.be` → `inteam-producties.be.acme.service.one.com` is toegevoegd voor certificaatverificatie bij externe nameservers. HTTPS was bij de laatste controle nog niet actief; one.com noemt tot 24 uur activatietijd. Er zijn geen bestaande website- of mailrecords gewijzigd.
+
+Het private Google-werkboek en het gekoppelde scriptproject bestaan. De bronbestanden en het manifest zijn opgeslagen, maar de Google-toestemming is nog niet verleend. `AdminBackend.gs` heeft een andere basisnaam dan `Admin.html`, omdat de Google-editor gelijke bestandsnamen tussen script en HTML weigert. Verzending blijft uit.
