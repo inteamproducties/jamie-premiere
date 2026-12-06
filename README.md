@@ -1,0 +1,95 @@
+# Jamie · première-uitnodigingen
+
+Persoonlijke gastpagina, privébeheer, Google Sheets en mailverzending via Google Apps Script. De vormgeving volgt jamiethemusical.be. 
+
+## Huidige status
+
+De gastpagina en het beheer zijn als demo beschikbaar. De productieversie gebruikt een privé-Google Sheet met vijf tabbladen: Gasten, Evenementen, Instellingen, Mailwachtrij en Logboek.
+
+Antwerpen: zaterdag 16 januari 2027, 20 uur, Arenberg. Bron: https://www.inteam-producties.be/jamie-full (6 december 2026). Gent blijft oningevuld totdat de juiste premièrevoorstelling gekozen is.
+
+De live Google-koppeling moet nog worden geïnstalleerd en geautoriseerd. Verzending staat standaard uit en evenementen zijn standaard gesloten. De repository bevat geen gastenlijsten, persoonlijke uitnodigingssleutels of aanmeldgegevens.
+
+## Lokale voorbeelden
+
+Start `python3 -m http.server 8765 --bind 127.0.0.1 --directory premiere-tool` vanuit de bovenliggende projectmap.
+
+- Gastpagina: http://127.0.0.1:8765/demo.html?demo=1
+- Beheer: http://127.0.0.1:8765/beheer-demo.html
+
+De demo's gebruiken alleen fictieve gegevens. Het beheer bewaart wijzigingen alleen in geheugen tot herladen. Er worden geen mails verstuurd en er is geen live koppeling tussen beide demo's. De live versie van het beheer opent vanuit de Google Sheet.
+
+## Installatie vanuit het InTeam-account
+
+1. Open jullie privéwerkboek, of maak een nieuwe Google Sheet in het InTeam-account. Kies **Extensies → Apps Script**.
+2. Plaats beide `.gs`-bestanden uit `apps-script/` in het project: Code.gs en Admin.gs. Voeg twee HTML-bestanden toe met precies de namen **Index** en **Admin** en neem de bijbehorende HTML-bron over.
+3. Toon in de projectinstellingen het manifest en neem `apps-script/appsscript.json` over. Dit vraagt toegang tot spreadsheets, e-mail verzenden, identiteit, de Sheet-interface en triggerbeheer. Er wordt geen toegang tot de inhoud van de Gmail-inbox gevraagd.
+4. Voer **setup_** uit vanuit de editor en autoriseer vanuit InTeam. De functie registreert dit werkboek en afzenderaccount en installeert één trigger voor `processMailQueue_` om de tien minuten. Bestaande tabbladen en instellingen blijven behouden. Een oude `sendConfirmations_`-trigger wordt vervangen.
+5. Herlaad de Sheet en kies **Jamie première → Beheer openen**. De beveiligde beheersessie is maximaal één uur geldig. Open opnieuw wanneer die verlopen is.
+6. Controleer bij Premières de datum/uur, locatie, adres, capaciteit en antwoorddeadline. De deadline wordt in Brusselse tijd ingevoerd. Capaciteit 0 betekent onbeperkt. Open de reservaties wanneer de gegevens klaar zijn. Het script weigert een capaciteit onder het aantal reeds bevestigde plaatsen.
+7. Publiceer de Apps Script-webapp via **Implementeren → Nieuwe implementatie → Web-app**, uitvoeren als eigenaar en toegankelijk voor iedereen. De gastpagina vraagt geen Google-login. Publicatie moet apart worden goedgekeurd: dit maakt uitsluitend de uitnodigingsinterface bereikbaar; de Sheet blijft privé.
+8. Kopieer de `/exec`-URL naar `config.js`. Gebruik in Instellingen → Publieke URL de uiteindelijke GitHub Pages- of website-URL zonder parameters. Zonder ingevulde URL gebruikt de generator de Apps Script-URL rechtstreeks.
+9. Maak een eigen testgast aan. Controleer de persoonlijke pagina, mailvoorbeeld en afzender. Zet verzending pas aan als de testinhoud en ontvanger gecontroleerd zijn, selecteer die gast en zet één uitnodiging klaar. Gebruik Wachtrij nu verwerken vanuit InTeam of wacht op de trigger.
+10. Controleer echt ontvangen mail, bevestigen, wijzigen, afmelden en een bevestigingsmail. Dit zijn nog vereiste live controles; de huidige tests gebruiken gemockte Google-services.
+
+Wijzigingen aan Apps Script-bestanden vereisen een bijgewerkte webapp-implementatie voordat de publieke gastpagina de nieuwe code gebruikt.
+
+## Dagelijks beheer
+
+### Gasten
+
+Voeg gasten individueel toe of importeer maximaal 500 rijen per keer. Vier kolommen, met optionele koprij: **Naam, E-mail, Evenement, Max plaatsen**. Plakken uit Sheets/Excel gebruikt tabs; CSV met komma of puntkomma wordt ook ondersteund, inclusief de Google CSV-parser voor aangehaalde velden. Evenementcodes zijn `antwerpen` en `gent`.
+
+Elke gast krijgt meteen een unieke vaste link. Een e-mailadres mag eenmaal per evenement voorkomen. Een import met fouten voegt geen gastrecords toe. Het maximum is 1–20 plaatsen, inclusief de genodigde zelf.
+
+Naam, e-mail en maximum zijn bewerkbaar; de persoonlijke sleutel blijft behouden. Het maximum mag niet onder de bevestigde reservatie komen. Annuleer eerst een wachtende mail voor je het bijbehorende e-mailadres wijzigt. De première van een bestaande gast wijzig je niet via de bewerkdialoog.
+
+Zoek/filter op gast, première en antwoord. De CSV-export volgt de zichtbare gefilterde lijst en bevat naam, e-mail, evenement, antwoord, aantal en gezelschap. De export bevat geen uitnodigingssleutels en behandelt formuletekens als tekst.
+
+Deactiveer een persoonlijke link om toegang in te trekken. Een bestaande reservatie blijft behouden en telt mee in de capaciteit. Activeren maakt dezelfde link weer bruikbaar. Iedereen met de link kan de uitnodiging bekijken en wijzigen; de link is een toegangssleutel, geen identiteitscontrole.
+
+Bewerk de technische gastkolommen niet rechtstreeks tenzij je bewust een gecontroleerde correctie uitvoert. Bij handmatig toegevoegde rijen kies je daarna Links genereren in het Sheet-menu. Bestaande sleutels blijven behouden.
+
+### Mails
+
+Selecteer gasten en bekijk de persoonlijke uitnodiging vooraf. **Klaarzetten** schrijft naar Mailwachtrij. Als verzending aan staat, mag de trigger die mails effectief versturen. Het dialoogvenster vermeldt die actuele instelling.
+
+- Uitnodigingen worden niet opnieuw klaargezet als ze al verstuurd of in behandeling zijn.
+- Gasten die al antwoordden worden overgeslagen. Herinneringen vereisen een eerdere uitnodigingsverzending en minimaal 48 uur sinds de vorige verstuurde herinnering. Herinneringen worden bewust geselecteerd en klaargezet, niet automatisch aangemaakt.
+- Een wachtende mail kan worden geannuleerd. De verzendroutine controleert vlak voor verzending opnieuw of de gast actief is, nog geen antwoord gaf en het evenement open is.
+- Het dagquotum wordt bij Google opgevraagd; bij onvoldoende quota blijven jobs wachten. Bevestigingsmails krijgen voorrang. Verwerking gebeurt in beperkte batches.
+- Het script registreert de verzendintentie voordat het de maildienst aanroept. Bij fout of onderbreking is er geen automatische herhaling. Controleer eerst of de mail toch geleverd is voordat je handmatig herstelt. Er is bewust geen knop om een onzekere verzending blind te herhalen.
+- Verstuurd betekent aangeboden aan de maildienst. Bezorging, bounces en openen worden niet gemeten.
+- Antwoord wijzigen vervangt de bestaande reservatie. Een identieke herhaalde bevestiging maakt geen nieuwe reservatie of bevestigingsmail. Een wijziging zet één bevestigingsmail klaar met de nieuwste gegevens.
+- De verzendtrigger en handmatige verwerking werken alleen vanuit het account dat setup_ uitvoerde. Andere bevoegde Sheet-editors kunnen gasten beheren, maar verzenden niet vanuit hun eigen account.
+
+De afzendernaam is InTeam Producties. Het echte afzenderadres hoort bij het geautoriseerde Google-account. Een afwijkend antwoordadres is mogelijk; willekeurige From-adressen zijn niet ingesteld. Het persoonlijke Gmail-account heeft doorgaans 100 ontvangers per dag via Apps Script; uitnodigingen, herinneringen en bevestigingen tellen samen mee. Het actuele quotum wordt getoond. Bron: https://developers.google.com/apps-script/guides/services/quotas
+
+## Beveiliging en gegevens
+
+De publieke gastfuncties geven alleen de bij de sleutel horende uitnodiging terug. Het beheer gebruikt één dispatcher, `adminApi`, die een sessiesleutel uit het privé-Sheet-menu én dezelfde aangemelde Google-identiteit vereist. De sessie staat uitsluitend in de privé-beheerdialoog en verloopt na maximaal één uur. Anonieme verzoeken en een ander Google-account worden geweigerd. De overige beheerfuncties eindigen op `_` en zijn niet via google.script.run bereikbaar.
+
+De Sheet is de toegangsgrens voor medewerkers. Deel hem alleen met bevoegde medewerkers; editors kunnen ook de gebonden scriptcode beheren. De `.gs`-bronnen bevatten geen gasten of aanmeldtokens. Logboek registreert beheeracties; Mailwachtrij bevat de technische uitnodigingssleutels en blijft privé.
+
+Sleutels worden niet in de publieke repository opgeslagen. De gastpagina laadt bestaande publieke Wix-beelden/fonts met een no-referrerbeleid. Apps Script gebruikt ALLOWALL voor de vereiste iframe-integratie; andere websites kunnen die gastinterface ook insluiten. Alleen openen van een link schrijft niets weg. Een antwoord vereist een bewuste bevestiging.
+
+## GitHub en iframe
+
+Publiceer uitsluitend deze map als afzonderlijke repository, niet de bovenliggende Jamie-projectmap. Er staan geen gastgegevens in de bronnen. `index.html` geeft de persoonlijke sleutel door aan de in `config.js` ingestelde Apps Script-webapp. `beheer-demo.html` is alleen een fictieve demo en bevat geen live beheersessie.
+
+Een websitepagina moet `uitnodiging` uit haar eigen URL doorgeven aan de iframe-URL. Een vaste iframe-URL zonder sleutel personaliseert niet automatisch. Voorbeeld met vervangbare waarden:
+
+```html
+<iframe title="Jouw Jamie-uitnodiging"
+  src="https://JOUW-ACCOUNT.github.io/JOUW-REPO/?uitnodiging=PERSOONLIJKE-SLEUTEL"
+  style="width:100%;height:1600px;border:0"
+  referrerpolicy="no-referrer"></iframe>
+```
+
+De echte website-integratie moet nog worden uitgevoerd en op mobiel getest. De iframehoogte is voorlopig vast. De openbare GitHub-schil biedt geen beheerfuncties.
+
+## Validatie
+
+`node --test tests/reservations.test.cjs` test uitnodigingen, privégegevens, limieten, capaciteit, deadline, wijzigen/afmelden, formule-injectie, beheerautorisatie, import, wachtrij, quota, fouten, herinneringen en annuleren met gemockte Google-services. De demo is in de browser gecontroleerd op toevoegen, importfouten, mailvoorbeelden, klaarzetten en annuleren.
+
+Geen tickets, stoelnummers of QR-check-in in deze versie. Live Google-autorisatie, verzendtrigger, mailaflevering en de volledige iframeketen zijn nog niet geverifieerd.

@@ -1,0 +1,160 @@
+/* Privébeheer: de enige publieke dispatcher vereist een kortlevende sessie én Google-identiteit. */
+const QUEUE_HEADERS_=['ID','Type','Gast sleutel','Status','Aangemaakt','Verstuurd','Fout'];
+function openAdmin_() {
+  const email=Session.getActiveUser().getEmail();
+  if(!email) throw new Error('Open het beheer vanuit de privé-Google Sheet met je aangemelde InTeam-account.');
+  const session=Utilities.getUuid()+Utilities.getUuid();
+  CacheService.getScriptCache().put('admin:'+session,JSON.stringify({email,expires:Date.now()+3600000}),3600);
+  const t=HtmlService.createTemplateFromFile('Admin');t.session=session;
+  SpreadsheetApp.getUi().showModelessDialog(t.evaluate().setWidth(1200).setHeight(800),'Jamie · premièrebeheer');
+}
+function requireAdmin_(session) {
+  if(typeof session!=='string'||!/^[a-f0-9-]{72}$/.test(session)) throw new Error('Geen toegang tot het beheer.');
+  const saved=CacheService.getScriptCache().get('admin:'+session),email=Session.getActiveUser().getEmail();
+  if(!saved||!email) throw new Error('Je beheersessie is verlopen. Open het beheer opnieuw vanuit de Sheet.');
+  const auth=JSON.parse(saved);if(auth.email!==email||auth.expires<Date.now()) throw new Error('Geen toegang tot deze beheersessie.');
+  return email;
+}
+function adminApi(session,action,payload) {
+  const email=requireAdmin_(session);payload=payload||{};
+  if(action==='snapshot') return snapshot_();
+  if(action==='preview') {const g=findGuest_(payload.key);return mailOptions_(g.r,false,config_(),payload.type==='herinnering');}
+  if(action==='process') {processMailQueue_();return snapshot_();}
+  return locked_(()=>{
+    let result;
+    switch(action) {
+      case 'add': result=addGuests_([payload]);break;
+      case 'update': result=updateGuest_(payload);break;
+      case 'import': result=importGuests_(payload.text);break;
+      case 'queue': result=queueGuests_(payload.keys,payload.type);break;
+      case 'cancel': result=cancelJobs_(payload.ids);break;
+      case 'active': result=setActive_(payload.key,payload.active);break;
+      case 'settings': result=saveSettings_(payload);break;
+      case 'event': result=saveEvent_(payload);break;
+      default:throw new Error('Onbekende beheeractie.');
+    }
+    book_().getSheetByName('Logboek').appendRow([new Date(),email,action,JSON.stringify(result)]);
+    return {result,snapshot:snapshot_()};
+  });
+}
+function snapshot_() {
+  const cfg=config_(),rs=rows_('Gasten').slice(1).filter(r=>r[0]||r[1]);
+  const guests=rs.map(r=>({name:String(r[0]),email:String(r[1]),event:String(r[2]),max:Number(r[3]),key:String(r[4]),link:String(r[5]),status:String(r[6]),count:Number(r[7])||0,companions:String(r[8]),updated:r[9]?String(r[9]):'',invited:r[10]?String(r[10]):'',confirmation:String(r[11]),active:truth_(r[12]),delivery:String(r[13])}));
+  const events=rows_('Evenementen').slice(1).filter(r=>r[0]).map(r=>event_(r[0]));
+  const queue=rows_('Mailwachtrij').slice(1).filter(r=>r[0]).map(r=>({id:r[0],type:r[1],key:r[2],status:r[3],created:String(r[4]),sent:r[5]?String(r[5]):'',error:String(r[6]||'')}));
+  return {guests,events,queue,settings:{url:String(cfg['Publieke URL']||''),name:String(cfg.Afzendernaam||''),replyTo:String(cfg.Antwoordadres||''),sending:truth_(cfg['Verzenden actief'])},quota:MailApp.getRemainingDailyQuota()};
+}
+function textCell_(v) {const s=String(v??'').trim();return /^[=+@\-]/.test(s)?"'"+s:s;}
+function newGuest_(input,base) {
+  const name=String(input.name||'').trim(),email=String(input.email||'').trim().toLowerCase(),event=String(input.event||'').trim(),max=Number(input.max);
+  if(name.length>150||email.length>254) throw new Error('Naam of e-mailadres is te lang.');
+  // Refuse spreadsheet formulas in admin-entered identity fields.
+  if(/^[=+@\-]/.test(name)) throw new Error('Een naam mag niet met een formuleteken beginnen.');
+  const r=[name,email,event,max,'','','',0,'','','','',true,'Link gereed'];validateGuest_(r);
+  r[4]=Utilities.getUuid()+Utilities.getUuid();r[5]=base+'?uitnodiging='+r[4];return r;
+}
+function addGuests_(inputs) {
+  if(!Array.isArray(inputs)||inputs.length<1||inputs.length>500) throw new Error('Voeg 1 tot 500 gasten tegelijk toe.');
+  const base=baseUrl_(config_()),existing=new Set(rows_('Gasten').slice(1).map(r=>String(r[1]).trim().toLowerCase()+'|'+r[2]));
+  const prepared=inputs.map((input,i)=>{try {const r=newGuest_(input,base),id=r[1]+'|'+r[2];if(existing.has(id)) throw new Error('E-mailadres bestaat al voor dit evenement.');existing.add(id);return r;}catch(e){throw new Error('Rij '+(i+1)+': '+e.message);}});
+  const sheet=book_().getSheetByName('Gasten');appendRows_(sheet,prepared,14);
+  return {added:prepared.length};
+}
+function importGuests_(text) {
+  if(typeof text!=='string'||text.length>200000) throw new Error('Importeer maximaal 500 rijen.');
+  const clean=text.replace(/^\uFEFF/,'').trim();if(!clean) throw new Error('Plak eerst de gastenlijst.');
+  const first=clean.split(/\r?\n/)[0],sep=first.includes('\t')?'\t':first.includes(';')?';':',';
+  const parsed=Utilities.parseCsv(clean,sep).filter(r=>r.some(c=>String(c).trim()));
+  if(parsed[0]&&String(parsed[0][0]).trim().toLowerCase()==='naam') parsed.shift();
+  return addGuests_(parsed.map(r=>{if(r.length!==4) throw new Error('Gebruik vier kolommen: Naam, E-mail, Evenement, Max plaatsen.');return {name:r[0],email:r[1],event:r[2],max:r[3]};}));
+}
+function queueGuests_(keys,type) {
+  if(!['uitnodiging','herinnering'].includes(type)) throw new Error('Onbekend mailtype.');
+  if(!Array.isArray(keys)||keys.length<1||keys.length>500) throw new Error('Selecteer 1 tot 500 gasten.');
+  const jobs=rows_('Mailwachtrij').slice(1),prepared=[],skipped=[];const now=new Date();
+  for(const key of [...new Set(keys)]) {
+    try {
+      const g=findGuest_(key),r=g.r,ev=event_(r[2]);validateGuest_(r);
+      if(view_(r,ev).closed) throw new Error('Reservaties gesloten');
+      if(r[6]) throw new Error('Gast heeft al geantwoord');
+      if(type==='uitnodiging'&&r[10]) throw new Error('Uitnodiging al verstuurd of in behandeling');
+      if(type==='herinnering'&&!(r[10] instanceof Date)) throw new Error('Nog geen bevestigde uitnodigingsverzending');
+      if(jobs.some(j=>j[2]===key&&['Wachtend','In behandeling'].includes(j[3]))) throw new Error('Er staat al een mail klaar');
+      if(type==='herinnering'&&jobs.some(j=>j[2]===key&&j[1]===type&&j[3]==='Verstuurd'&&now-new Date(j[5])<48*3600000)) throw new Error('Minder dan 48 uur sinds de vorige herinnering');
+      prepared.push([Utilities.getUuid(),type,key,'Wachtend',now,'','']);
+    } catch(e) {skipped.push({key,reason:e.message});}
+  }
+  if(prepared.length){const s=book_().getSheetByName('Mailwachtrij');appendRows_(s,prepared,7);}
+  return {added:prepared.length,skipped};
+}
+function cancelJobs_(ids) {
+  if(!Array.isArray(ids)||ids.length>500) throw new Error('Ongeldige selectie.');
+  const s=book_().getSheetByName('Mailwachtrij'),rs=rows_('Mailwachtrij');let cancelled=0;
+  rs.forEach((r,i)=>{if(i>0&&ids.includes(r[0])&&r[3]==='Wachtend'){s.getRange(i+1,4).setValue('Geannuleerd');cancelled++;}});return {cancelled};
+}
+function setActive_(key,active) {const g=findGuestAny_(key);book_().getSheetByName('Gasten').getRange(g.row,13).setValue(active===true);return {active:active===true};}
+function findGuestAny_(key) {if(typeof key!=='string'||!/^[a-f0-9-]{72}$/.test(key)) throw new Error('Ongeldige gast.');const rs=rows_('Gasten'),i=rs.findIndex((r,i)=>i>0&&r[4]===key);if(i<1)throw new Error('Gast niet gevonden.');return {r:rs[i],row:i+1};}
+function saveSettings_(p) {
+  if(p.url) baseUrl_({'Publieke URL':p.url});
+  if(p.replyTo&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.replyTo)) throw new Error('Ongeldig antwoordadres.');
+  if(!String(p.name||'').trim()||String(p.name).length>100) throw new Error('Vul de afzendernaam in.');
+  const values={'Publieke URL':String(p.url||''),'Afzendernaam':p.name,'Antwoordadres':String(p.replyTo||''),'Verzenden actief':p.sending===true};
+  const rs=rows_('Instellingen'),s=book_().getSheetByName('Instellingen');rs.forEach((r,i)=>{if(Object.prototype.hasOwnProperty.call(values,r[0]))s.getRange(i+1,2).setValue(typeof values[r[0]]==='string'?textCell_(values[r[0]]):values[r[0]]);});return {saved:true};
+}
+function saveEvent_(p) {
+  const rs=rows_('Evenementen'),i=rs.findIndex((r,i)=>i>0&&r[0]===p.code);if(i<1)throw new Error('Evenement niet gevonden.');
+  if(!String(p.name||'').trim()||!String(p.date||'').trim()||!String(p.venue||'').trim()) throw new Error('Vul naam, datum/uur en locatie in.');
+  const capacity=Number(p.capacity),deadline=p.deadline?new Date(p.deadline):'';
+  if(!Number.isInteger(capacity)||capacity<0) throw new Error('Capaciteit moet een positief geheel getal of 0 zijn.');
+  if(deadline&&!Number.isFinite(deadline.getTime())) throw new Error('Ongeldige antwoorddeadline.');
+  const used=rows_('Gasten').slice(1).reduce((n,r)=>n+(r[2]===p.code&&r[6]==='Ja'?Number(r[7])||0:0),0);
+  if(capacity>0&&capacity<used) throw new Error('Capaciteit kan niet onder het reeds bevestigde aantal liggen.');
+  book_().getSheetByName('Evenementen').getRange(i+1,1,1,8).setValues([[p.code,textCell_(p.name),textCell_(p.date),textCell_(p.venue),textCell_(p.address||''),deadline,capacity,p.open===true]]);return {saved:true};
+}
+function processMailQueue_() {
+  // Always run the trigger in the designated InTeam sender account.
+  assertSender_();
+  sendConfirmations_();
+  locked_(()=>{
+    const cfg=config_();if(!truth_(cfg['Verzenden actief'])) return;
+    let quota=MailApp.getRemainingDailyQuota(),processed=0;const start=Date.now(),rs=rows_('Mailwachtrij'),s=book_().getSheetByName('Mailwachtrij');
+    for(let i=1;i<rs.length&&quota>0&&processed<15&&Date.now()-start<45000;i++) {
+      const job=rs[i];if(job[3]!=='Wachtend')continue;
+      let g;
+      try {
+        g=findGuest_(job[2]);validateGuest_(g.r);const ev=event_(g.r[2]);
+        if(view_(g.r,ev).closed||g.r[6]||(job[1]==='uitnodiging'&&g.r[10])||(job[1]==='herinnering'&&!(g.r[10] instanceof Date))) {
+          s.getRange(i+1,4).setValue('Overgeslagen');s.getRange(i+1,7).setValue('Uitnodiging of antwoord is gewijzigd.');continue;
+        }
+        if(!['uitnodiging','herinnering'].includes(job[1]))throw new Error('Onbekend mailtype');
+        // Never automatically retry an ambiguous send.
+        s.getRange(i+1,4).setValue('In behandeling');
+        if(job[1]==='uitnodiging')book_().getSheetByName('Gasten').getRange(g.row,11).setValue('In behandeling — controleer bij onderbreking');
+        SpreadsheetApp.flush();mail_(g.r,false,cfg,job[1]==='herinnering');quota--;processed++;
+        const stamp=new Date();s.getRange(i+1,4,1,4).setValues([['Verstuurd',job[4],stamp,'']]);
+        const guests=book_().getSheetByName('Gasten');if(job[1]==='uitnodiging')guests.getRange(g.row,11).setValue(stamp);
+        guests.getRange(g.row,14).setValue(job[1]==='herinnering'?'Herinnering verstuurd aan maildienst':'Uitnodiging verstuurd aan maildienst');
+      } catch(e) {s.getRange(i+1,4).setValue('Fout — controleer');s.getRange(i+1,7).setValue(e.message);processed++;}
+    }
+  });
+}
+
+function assertSender_() { const expected=PropertiesService.getScriptProperties().getProperty('SENDER_EMAIL');if(!expected||Session.getEffectiveUser().getEmail()!==expected)throw new Error('Verzenden kan alleen vanuit het ingestelde InTeam-afzenderaccount.'); }
+
+function updateGuest_(p) {
+  const g=findGuestAny_(p.key),r=g.r;
+  const name=String(p.name||'').trim(),email=String(p.email||'').trim().toLowerCase(),max=Number(p.max);
+  if(name.length>150||email.length>254||/^[=+@\-]/.test(name)) throw new Error('Controleer de naam en het e-mailadres.');
+  const proposed=r.slice();proposed[0]=name;proposed[1]=email;proposed[3]=max;validateGuest_(proposed);
+  if(r[6]==='Ja'&&max<Number(r[7])) throw new Error('Het maximum mag niet lager zijn dan de bevestigde reservatie.');
+  if(rows_('Gasten').slice(1).some((x,i)=>i+2!==g.row&&String(x[1]).trim().toLowerCase()===email&&x[2]===r[2])) throw new Error('E-mailadres bestaat al voor dit evenement.');
+  if(r[1]!==email&&rows_('Mailwachtrij').slice(1).some(j=>j[2]===p.key&&j[3]==='Wachtend')) throw new Error('Annuleer eerst de wachtende mail voor deze gast voordat je het e-mailadres wijzigt.');
+  book_().getSheetByName('Gasten').getRange(g.row,1,1,4).setValues([[name,email,r[2],max]]);
+  return {saved:true};
+}
+
+function appendRows_(sheet,records,width) {
+  const start=sheet.getLastRow()+1,end=start+records.length-1;
+  if(end>sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),end-sheet.getMaxRows());
+  sheet.getRange(start,1,records.length,width).setValues(records);
+}
