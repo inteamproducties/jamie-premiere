@@ -31,7 +31,7 @@ De demo's gebruiken alleen fictieve gegevens. Het beheer bewaart wijzigingen all
 
 1. Open jullie privéwerkboek, of maak een nieuwe Google Sheet in het InTeam-account. Kies **Extensies → Apps Script**.
 2. Plaats beide `.gs`-bestanden uit `apps-script/` in het project: Code.gs en Admin.gs. Voeg twee HTML-bestanden toe met precies de namen **Index** en **Admin** en neem de bijbehorende HTML-bron over.
-3. Toon in de projectinstellingen het manifest en neem `apps-script/appsscript.json` over. Dit vraagt toegang tot spreadsheets, e-mail verzenden, identiteit, de Sheet-interface en triggerbeheer. Er wordt geen toegang tot de inhoud van de Gmail-inbox gevraagd.
+3. Toon in de projectinstellingen het manifest en neem `apps-script/appsscript.json` over. Dit vraagt toegang tot spreadsheets, externe HTTP-verzoeken, identiteit, de Sheet-interface en triggerbeheer. Er wordt geen Gmail-toegang gevraagd.
 4. Voer **setup_** uit vanuit de editor en autoriseer vanuit InTeam. De functie registreert dit werkboek en afzenderaccount en installeert één trigger voor `processMailQueue_` om de tien minuten. Bestaande tabbladen en instellingen blijven behouden. Een oude `sendConfirmations_`-trigger wordt vervangen.
 5. Herlaad de Sheet en kies **Jamie première → Beheer openen**. De beveiligde beheersessie is maximaal één uur geldig. Open opnieuw wanneer die verlopen is.
 6. Controleer bij Premières de datum/uur, locatie, adres, capaciteit en antwoorddeadline. De deadline wordt in Brusselse tijd ingevoerd. Capaciteit 0 betekent onbeperkt. Open de reservaties wanneer de gegevens klaar zijn. Het script weigert een capaciteit onder het aantal reeds bevestigde plaatsen.
@@ -71,7 +71,13 @@ Selecteer gasten en bekijk de persoonlijke uitnodiging vooraf. **Klaarzetten** s
 - Antwoord wijzigen vervangt de bestaande reservatie. Een identieke herhaalde bevestiging maakt geen nieuwe reservatie of bevestigingsmail. Een wijziging zet één bevestigingsmail klaar met de nieuwste gegevens.
 - De verzendtrigger en handmatige verwerking werken alleen vanuit het account dat setup_ uitvoerde. Andere bevoegde Sheet-editors kunnen gasten beheren, maar verzenden niet vanuit hun eigen account.
 
-De afzendernaam is InTeam Producties. Het echte afzenderadres hoort bij het geautoriseerde Google-account. Een afwijkend antwoordadres is mogelijk; willekeurige From-adressen zijn niet ingesteld. Het persoonlijke Gmail-account heeft doorgaans 100 ontvangers per dag via Apps Script; uitnodigingen, herinneringen en bevestigingen tellen samen mee. Het actuele quotum wordt getoond. Bron: https://developers.google.com/apps-script/guides/services/quotas
+De afzendernaam is InTeam Producties. Afzender en antwoordadres zijn vast `premiere@inteam-producties.be`. Mails worden via een aparte PHP-service op one.com aangeboden aan de maildienst. Google Apps Script verstuurt geen Gmail-mails en krijgt geen mailboxwachtwoord. De zichtbare verzendlimiet is een ingestelde lokale limiet over de afgelopen 24 uur, geen Google-quotum en geen garantie van one.com's limiet. De service staat nog niet live.
+
+## one.com-verzendservice
+
+De website staat op Wix, de publieke tool op GitHub Pages en het beheer in Google. Het one.com-pakket heeft daarnaast PHP 8.5-webhosting (gecontroleerd op 6 december 2026). Alleen de mailservice komt op die hosting, via een apart subdomein. De bestaande Wix-records blijven behouden.
+
+Installatie en beveiligingsconfiguratie: zie [mail-service/README.md](mail-service/README.md). De broncode bevat uitsluitend een lege voorbeeldconfiguratie. Er is nog geen DNS-subdomein, echte geheime sleutel of actieve endpoint aangemaakt. De echte PHP-mailaflevering, DNS-authenticatie en Apps Script-keten moeten nog getest worden.
 
 ## Beveiliging en gegevens
 

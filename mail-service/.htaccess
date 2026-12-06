@@ -1,0 +1,4 @@
+Options -Indexes
+<FilesMatch "^(config.*|ledger.*|relay\.php)$">
+  Require all denied
+</FilesMatch>

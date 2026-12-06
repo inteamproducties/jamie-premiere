@@ -19,7 +19,7 @@ function setup_() {
   PropertiesService.getScriptProperties().setProperty('SHEET_ID', ss.getId());
   createSheet_(ss,'Gasten', [HEADERS_]);
   createSheet_(ss,'Evenementen', [['Code','Naam','Datum en uur','Locatie','Adres','Antwoorddeadline','Capaciteit','Open'],['antwerpen','Première Antwerpen','Zaterdag 16 januari 2027 · 20 uur','Arenberg, Antwerpen','','',0,false],['gent','Première Gent','Datum en uur nog in te vullen','NTGent, Gent','','',0,false]]);
-  createSheet_(ss,'Instellingen', [['Instelling','Waarde'],['Publieke URL',''],['Afzendernaam','InTeam Producties'],['Antwoordadres',''],['Verzenden actief',false]]);
+  createSheet_(ss,'Instellingen', [['Instelling','Waarde'],['Publieke URL',''],['Afzendernaam','InTeam Producties'],['Antwoordadres','premiere@inteam-producties.be'],['Verzenden actief',false]]);
   createSheet_(ss,'Mailwachtrij', [QUEUE_HEADERS_]);
   createSheet_(ss,'Logboek', [['Tijdstip','Beheerder','Actie','Details']]);
   const triggers=ScriptApp.getProjectTriggers();
@@ -96,10 +96,34 @@ function mailOptions_(r,confirmation,cfg,reminder) {
   const text=confirmation?(r[6]==='Ja'?'We bevestigen je reservatie voor '+r[7]+' persoon/personen.':'Bedankt om ons te laten weten dat je er niet bij kunt zijn.'):'We nodigen je van harte uit voor de feestelijke première van Everybody’s Talking About Jamie. Je uitnodiging is geldig voor maximaal '+r[3]+' personen.';
   const url=r[5]; if(!/^https:\/\//.test(url)) throw new Error('Genereer eerst een geldige link.');
   const options={to:String(r[1]).trim(),subject:title+' · Everybody’s Talking About Jamie',name:String(cfg.Afzendernaam||'InTeam Producties'),body:'Hallo '+r[0]+',\n\n'+text+'\n'+ev.name+'\n'+ev.date+'\n'+ev.venue+'\n\nBekijk je uitnodiging: '+url,htmlBody:'<div style="background:#321854;color:#fff;padding:36px;font:17px/1.6 Arial,sans-serif;max-width:640px;margin:auto"><p style="letter-spacing:3px">INTEAM PRODUCTIES NODIGT JE UIT</p><h1 style="color:#f6c6e2">'+esc_(title)+'</h1><h2>Hallo '+esc_(r[0])+',</h2><p>'+esc_(text)+'</p><p><b>'+esc_(ev.name)+'</b><br>'+esc_(ev.date)+'<br>'+esc_(ev.venue)+'</p><p><a style="display:inline-block;background:#efb9da;color:#321854;padding:16px 24px;text-decoration:none;font-weight:bold" href="'+esc_(url)+'">Bekijk je persoonlijke uitnodiging</a></p><p style="font-size:14px">Deze link is persoonlijk. Bewaar hem om je antwoord te wijzigen.</p></div>'};
-  if(cfg.Antwoordadres) options.replyTo=String(cfg.Antwoordadres);
+  options.from='premiere@inteam-producties.be';
+  options.replyTo='premiere@inteam-producties.be';
   return options;
 }
-function mail_(r,confirmation,cfg,reminder) { MailApp.sendEmail(mailOptions_(r,confirmation,cfg,reminder)); }
+function relayRequest_(method,path,payload) {
+  const props=PropertiesService.getScriptProperties(),base=String(props.getProperty('MAIL_RELAY_URL')||'').replace(/\/$/,''),secret=props.getProperty('MAIL_RELAY_SECRET')||'';
+  if(!/^https:\/\/[^?#]+$/.test(base)||secret.length<32) throw new Error('De one.com-verzendservice is nog niet gekoppeld.');
+  const body=payload?JSON.stringify(payload):'',stamp=String(Math.floor(Date.now()/1000));
+  const signature=Utilities.computeHmacSha256Signature(method+'\n'+path+'\n'+stamp+'\n'+body,secret).map(x=>('0'+((x+256)%256).toString(16)).slice(-2)).join('');
+  const options={method:method.toLowerCase(),headers:{'X-Jamie-Timestamp':stamp,'X-Jamie-Signature':signature},muteHttpExceptions:true,followRedirects:false};
+  if(body){options.contentType='application/json';options.payload=body;}
+  const response=UrlFetchApp.fetch(base+path+'.php',options);
+  if(response.getResponseCode()!==200) throw new Error('Verzendservice gaf fout '+response.getResponseCode()+'. Controleer de mailstatus voor je opnieuw verstuurt.');
+  const result=JSON.parse(response.getContentText());
+  if(result.sender!=='premiere@inteam-producties.be') throw new Error('Onverwacht afzenderadres van de verzendservice.');
+  return result;
+}
+function mailStatus_() {
+  try {const r=relayRequest_('GET','/status');if(!Number.isInteger(r.remaining)||r.remaining<0||r.configured!==true)throw new Error('Ongeldige servicestatus.');return {ready:true,remaining:r.remaining,sender:r.sender};}
+  catch(e){return {ready:false,remaining:0,sender:'premiere@inteam-producties.be',message:'Verzendservice niet bereikbaar of nog niet gekoppeld.'};}
+}
+function mailQuota_() {const s=mailStatus_();if(!s.ready)throw new Error(s.message);return s.remaining;}
+function mail_(r,confirmation,cfg,reminder,jobId) {
+  const options=mailOptions_(r,confirmation,cfg,reminder);
+  const digest=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,String(r[4])+'|'+String(r[9])+'|'+(confirmation?'bevestiging':'uitnodiging')).map(x=>('0'+((x+256)%256).toString(16)).slice(-2)).join('');
+  const result=relayRequest_('POST','/send',{id:jobId||digest,to:options.to,name:options.name,subject:options.subject,body:options.body,htmlBody:options.htmlBody});
+  if(result.accepted!==true) throw new Error('Geen verzendbevestiging ontvangen. Controleer de mailstatus.');
+}
 
 function sendSelected_() {
   const s=SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
@@ -113,7 +137,7 @@ function sendConfirmations_() {
   assertSender_();
   locked_(()=>{
     const cfg=config_();if(!truth_(cfg['Verzenden actief'])) return;
-    let quota=MailApp.getRemainingDailyQuota(),processed=0;const start=Date.now(),rs=rows_('Gasten'),s=book_().getSheetByName('Gasten');
+    let quota=mailQuota_(),processed=0;const start=Date.now(),rs=rows_('Gasten'),s=book_().getSheetByName('Gasten');
     for(let i=1;i<rs.length&&quota>0&&processed<15&&Date.now()-start<45000;i++) {
       const r=rs[i];if(r[11]!=='Te versturen'||!truth_(r[12])) continue;processed++;
       s.getRange(i+1,12).setValue('In behandeling — controleer bij onderbreking');SpreadsheetApp.flush();

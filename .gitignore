@@ -4,3 +4,9 @@
 .env*
 node_modules/
 private/
+*.sqlite3
+*.sqlite3-*
+__pycache__/
+!mail-service/private/
+mail-service/private/*
+!mail-service/private/.htaccess

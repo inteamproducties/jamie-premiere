@@ -38,11 +38,11 @@ function adminApi(session,action,payload) {
   });
 }
 function snapshot_() {
-  const cfg=config_(),rs=rows_('Gasten').slice(1).filter(r=>r[0]||r[1]);
+  const cfg=config_(),mailer=mailStatus_(),rs=rows_('Gasten').slice(1).filter(r=>r[0]||r[1]);
   const guests=rs.map(r=>({name:String(r[0]),email:String(r[1]),event:String(r[2]),max:Number(r[3]),key:String(r[4]),link:String(r[5]),status:String(r[6]),count:Number(r[7])||0,companions:String(r[8]),updated:r[9]?String(r[9]):'',invited:r[10]?String(r[10]):'',confirmation:String(r[11]),active:truth_(r[12]),delivery:String(r[13])}));
   const events=rows_('Evenementen').slice(1).filter(r=>r[0]).map(r=>event_(r[0]));
   const queue=rows_('Mailwachtrij').slice(1).filter(r=>r[0]).map(r=>({id:r[0],type:r[1],key:r[2],status:r[3],created:String(r[4]),sent:r[5]?String(r[5]):'',error:String(r[6]||'')}));
-  return {guests,events,queue,settings:{url:String(cfg['Publieke URL']||''),name:String(cfg.Afzendernaam||''),replyTo:String(cfg.Antwoordadres||''),sending:truth_(cfg['Verzenden actief'])},quota:MailApp.getRemainingDailyQuota()};
+  return {guests,events,queue,settings:{url:String(cfg['Publieke URL']||''),name:String(cfg.Afzendernaam||''),replyTo:String(cfg.Antwoordadres||''),sending:truth_(cfg['Verzenden actief'])},quota:mailer.remaining,mailer};
 }
 function textCell_(v) {const s=String(v??'').trim();return /^[=+@\-]/.test(s)?"'"+s:s;}
 function newGuest_(input,base) {
@@ -99,6 +99,7 @@ function saveSettings_(p) {
   if(p.replyTo&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.replyTo)) throw new Error('Ongeldig antwoordadres.');
   if(!String(p.name||'').trim()||String(p.name).length>100) throw new Error('Vul de afzendernaam in.');
   const values={'Publieke URL':String(p.url||''),'Afzendernaam':p.name,'Antwoordadres':String(p.replyTo||''),'Verzenden actief':p.sending===true};
+  if(p.sending===true&&!mailStatus_().ready) throw new Error('Koppel eerst de one.com-verzendservice voordat je verzending inschakelt.');
   const rs=rows_('Instellingen'),s=book_().getSheetByName('Instellingen');rs.forEach((r,i)=>{if(Object.prototype.hasOwnProperty.call(values,r[0]))s.getRange(i+1,2).setValue(typeof values[r[0]]==='string'?textCell_(values[r[0]]):values[r[0]]);});return {saved:true};
 }
 function saveEvent_(p) {
@@ -117,7 +118,7 @@ function processMailQueue_() {
   sendConfirmations_();
   locked_(()=>{
     const cfg=config_();if(!truth_(cfg['Verzenden actief'])) return;
-    let quota=MailApp.getRemainingDailyQuota(),processed=0;const start=Date.now(),rs=rows_('Mailwachtrij'),s=book_().getSheetByName('Mailwachtrij');
+    let quota=mailQuota_(),processed=0;const start=Date.now(),rs=rows_('Mailwachtrij'),s=book_().getSheetByName('Mailwachtrij');
     for(let i=1;i<rs.length&&quota>0&&processed<15&&Date.now()-start<45000;i++) {
       const job=rs[i];if(job[3]!=='Wachtend')continue;
       let g;
@@ -130,7 +131,7 @@ function processMailQueue_() {
         // Never automatically retry an ambiguous send.
         s.getRange(i+1,4).setValue('In behandeling');
         if(job[1]==='uitnodiging')book_().getSheetByName('Gasten').getRange(g.row,11).setValue('In behandeling — controleer bij onderbreking');
-        SpreadsheetApp.flush();mail_(g.r,false,cfg,job[1]==='herinnering');quota--;processed++;
+        SpreadsheetApp.flush();mail_(g.r,false,cfg,job[1]==='herinnering',job[0]);quota--;processed++;
         const stamp=new Date();s.getRange(i+1,4,1,4).setValues([['Verstuurd',job[4],stamp,'']]);
         const guests=book_().getSheetByName('Gasten');if(job[1]==='uitnodiging')guests.getRange(g.row,11).setValue(stamp);
         guests.getRange(g.row,14).setValue(job[1]==='herinnering'?'Herinnering verstuurd aan maildienst':'Uitnodiging verstuurd aan maildienst');

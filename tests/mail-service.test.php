@@ -1,0 +1,29 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/../mail-service/relay.php';
+function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
+function rejects(callable $fn, int $status): void {try {$fn();} catch (RelayError $e) {check($e->status===$status,'Wrong HTTP status');return;}throw new RuntimeException('Request was accepted unexpectedly');}
+$secret = str_repeat('test-secret-',4);
+$count = 0;
+$deliver = function($to,$subject,$body,$headers) use (&$count) {$count++;check($to==='gast@example.com','Recipient changed');check(str_contains($headers['From'],JamieRelay::SENDER),'Wrong From');check($headers['Reply-To']===JamieRelay::SENDER,'Wrong Reply-To');check(str_contains($body,'Content-Type: text/html'),'Missing HTML alternative');return true;};
+$r = new JamieRelay($secret,'/tmp/jamie-tests/ledger.php',2,$deliver);
+$p=['id'=>'message_1234567890','to'=>'gast@example.com','name'=>'InTeam Producties','subject'=>'Jij bent uitgenodigd · première','body'=>'Hallo Jan','htmlBody'=>'<p>Hallo Jan</p>'];
+$stamp=(string)time();$body=json_encode($p);$sig=hash_hmac('sha256',"POST\n/send\n$stamp\n$body",$secret);
+$r->authorize('POST','/send',$stamp,$sig,$body);
+rejects(fn()=>$r->authorize('POST','/send',$stamp,$sig,$body.'x'),401);
+rejects(fn()=>$r->authorize('GET','/status',$stamp,$sig,$body),401);
+rejects(fn()=>$r->authorize('POST','/send',(string)(time()-600),$sig,$body),401);
+check($r->status()['remaining']===2,'Initial budget');
+check($r->send($p)['accepted']===true,'Send not accepted');
+check($r->send($p)['duplicate']===true && $count===1,'Duplicate sent twice');
+$changed=$p;$changed['subject']='Other';rejects(fn()=>$r->send($changed),409);
+$bad=$p;$bad['to']='a@example.com,b@example.com';rejects(fn()=>$r->send($bad),400);
+$bad=$p;$bad['subject']="Hello\r\nBcc: other@example.com";rejects(fn()=>$r->send($bad),400);
+$bad=$p;$bad['from']='other@example.com';rejects(fn()=>$r->send($bad),400);
+$bad=$p;$bad['htmlBody']=str_repeat('x',100001);rejects(fn()=>$r->send($bad),400);
+$next=$p;$next['id']='message_2234567890';$r->send($next);$next['id']='message_3234567890';rejects(fn()=>$r->send($next),429);
+$restarted=new JamieRelay($secret,'/tmp/jamie-tests/ledger.php',2,$deliver);check($restarted->send($p)['duplicate']===true && $count===2,'Restart resent a message');
+$failCount=0;$failing=new JamieRelay($secret,'/tmp/jamie-tests/failure.php',10,function()use(&$failCount){$failCount++;throw new RuntimeException('Private SMTP info');});
+rejects(fn()=>$failing->send($p),502);rejects(fn()=>$failing->send($p),409);check($failCount===1,'Uncertain message retried');
+$ledger=file_get_contents('/tmp/jamie-tests/ledger.php');check(str_starts_with($ledger,'<?php exit; ?>'),'Ledger lacks PHP protection');check(!str_contains($ledger,'gast@example.com')&&!str_contains($ledger,'Hallo Jan')&&!str_contains($ledger,$secret),'Private message data in ledger');
+echo "15 mailservicecontroles geslaagd; geen echte mails verstuurd.\n";
