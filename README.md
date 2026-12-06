@@ -2,6 +2,14 @@
 
 Persoonlijke gastpagina, privébeheer, Google Sheets en mailverzending via Google Apps Script. De vormgeving volgt jamiethemusical.be. 
 
+## Online bekijken
+
+- [Persoonlijke uitnodiging](https://inteamproducties.github.io/jamie-premiere/demo.html?demo=1)
+- [Gastenbeheer proberen](https://inteamproducties.github.io/jamie-premiere/beheer-demo.html)
+- [Broncode](https://github.com/inteamproducties/jamie-premiere)
+
+De online voorbeelden gebruiken fictieve gegevens en versturen geen mails.
+
 ## Huidige status
 
 De gastpagina en het beheer zijn als demo beschikbaar. De productieversie gebruikt een privé-Google Sheet met vijf tabbladen: Gasten, Evenementen, Instellingen, Mailwachtrij en Logboek.
@@ -12,7 +20,7 @@ De live Google-koppeling moet nog worden geïnstalleerd en geautoriseerd. Verzen
 
 ## Lokale voorbeelden
 
-Start `python3 -m http.server 8765 --bind 127.0.0.1 --directory premiere-tool` vanuit de bovenliggende projectmap.
+Start `python3 -m http.server 8765 --bind 127.0.0.1` vanuit de repositorymap.
 
 - Gastpagina: http://127.0.0.1:8765/demo.html?demo=1
 - Beheer: http://127.0.0.1:8765/beheer-demo.html
