@@ -127,3 +127,22 @@ Authenticatie- en reservatietests: `node --test tests/*.test.cjs`. De tests cont
 Beheerlink: https://inteamproducties.github.io/jamie-premiere/beheer.html
 
 De publieke uitnodigings-URL in de Sheet is ingesteld op `https://inteamproducties.github.io/jamie-premiere/`. Gastgegevens, accountconfiguratie en echte wachtwoorden staan uitsluitend buiten deze repository. Versturen staat nog uit; de one.com-koppeling vereist nog private serverconfiguratie en een werkend HTTPS-certificaat.
+
+## Beheer zonder Google-accountconflicten — migratie voorbereid
+
+De bestaande Apps Script-beheerpagina kan in browsers met meerdere aangemelde Google-accounts een Google Drive-fout tonen. De nieuwe variant `beheer-standalone.html` houdt het hele beheerscherm op GitHub Pages. Een PHP-serverproxy op one.com maakt de verbinding met Google zonder browsercookies of Google-login van de beheerder. De bestaande accountlogin blijft gelden; meerdere mensen kunnen onafhankelijk tegelijk aanmelden en uitloggen. Sessies blijven per browser gescheiden. De oude beheerlink blijft tijdens de migratie werken zoals voordien.
+
+De nieuwe serverbestanden en het nieuwe Google-script staan klaar, maar zijn nog niet op de productieserver geïnstalleerd of geactiveerd. De beheerproxy moet worden ingesteld en via HTTPS worden getest vóór de vaste beheerlink wordt omgezet. De nieuwe pagina toont daarom voorlopig expliciet dat de verbinding nog wordt ingesteld. `adminApiUrl` blijft leeg totdat de productieserver klaar is.
+
+Benodigd voor activering:
+
+1. Werkend one.com HTTPS-certificaat en toegang tot de File Manager.
+2. Plaats `admin.php` en `admin-proxy.php`, plus de bijgewerkte root `.htaccess`, in de servicemap. Controleer PHP cURL en de private mapbeveiliging.
+3. Voeg in de private serverconfiguratie `admin_enabled`, `admin_origins`, `apps_script_url` en een nieuw willekeurig `admin_bridge_secret` toe volgens `config.example.php`. Het mailveld `enabled` mag uit blijven. Gebruik een apart geheim voor beheer en mail.
+4. Voeg `BridgeBackend.gs` en het bijgewerkte beheertemplate toe aan het gekoppelde Google-project. Stel `ADMIN_BRIDGE_SECRET` in op hetzelfde private geheim en werk de bestaande webapp-implementatie bij. De Google Sheet blijft privé.
+5. Test de serververbinding, verkeerde login, juiste login, afzonderlijke gelijktijdige sessies, uitloggen, lezen en een gecontroleerde beheerwijziging. Gebruik een gewone Safari-sessie met meerdere Google-accounts voor de eindcontrole.
+6. Vul daarna de publieke HTTPS-URL van `admin.php` in bij `adminApiUrl` in `config.js`. Genereer de statische beheerpagina met `python3 scripts/build-standalone-admin.py`, plaats die op de vaste `beheer.html`-route en publiceer. Aanmeldgegevens, sessies en het servergeheim komen nooit in URL's of de publieke configuratie.
+
+De server accepteert alleen vier expliciete operaties, ondertekent ieder Google-verzoek met HMAC en een korte geldigheid en volgt uitsluitend de eenmalige ContentService-doorverwijzing naar Google. Iedere beheeractie vereist daarnaast de bestaande accountsessie. CORS staat alleen de geconfigureerde eigen origin toe. Requests gebruiken geen cookies en worden bij een onzekere uitkomst niet automatisch herhaald.
+
+Validatie: `node --test tests/*.test.cjs` en `php tests/admin-proxy.test.php`. Deze controles vervangen geen live HTTPS-/Apache-/Google-verbindingstest. De Google ContentService-redirect is beschreven op https://developers.google.com/apps-script/guides/content#redirects.

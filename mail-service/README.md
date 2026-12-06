@@ -34,3 +34,9 @@ php tests/mail-service.test.php
 ```
 
 Uitvoeren vanuit de repositorymap. De tests gebruiken een eigen tijdelijke map en een gemockte mailfunctie. Verwijder uitsluitend hun testregisters voor een tweede run. Er wordt nooit een echte mail verstuurd. PHP 8.5 WebAssembly-controles verifiëren de logica en MIME-opbouw; live Apache-toegangsbescherming, bestandslocking op one.com en mailaflevering vereisen nog controle op de echte hosting.
+
+## Aparte beheerproxy (voorbereid)
+
+`admin.php` en `admin-proxy.php` verzorgen de nieuwe serververbinding voor het zelfstandige beheer. Deze functie heeft een eigen schakelaar `admin_enabled` en een eigen geheim. De mailverzending hoeft hiervoor niet ingeschakeld te worden. De server vereist PHP cURL met werkende HTTPS-certificaatcontrole. In de private configuratie komen daarnaast `admin_origins`, `apps_script_url` en `admin_bridge_secret`; zie het voorbeeldbestand en de migratie-instructies in de hoofd-README. Nooit het echte configuratiebestand uploaden naar GitHub.
+
+De productie-installatie en verbindingstest moeten nog worden uitgevoerd. De proxy wordt niet voor gasten-API's gebruikt. De gastpagina blijft voorlopig de bestaande Apps Script-uitnodigingspagina gebruiken.

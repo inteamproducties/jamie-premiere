@@ -1,5 +1,5 @@
 Options -Indexes
-<FilesMatch "^(config.*|ledger.*|relay\.php)$">
+<FilesMatch "^(config.*|ledger.*|relay\.php|admin-proxy\.php)$">
   Require all denied
 </FilesMatch>
 

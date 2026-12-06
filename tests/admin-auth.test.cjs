@@ -1,5 +1,6 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const vm=require('node:vm');const fs=require('node:fs');const crypto=require('node:crypto');
 const authSource=fs.readFileSync(__dirname+'/../apps-script/AuthBackend.gs','utf8');
+const bridgeSource=fs.readFileSync(__dirname+'/../apps-script/BridgeBackend.gs','utf8');
 const backendSource=fs.readFileSync(__dirname+'/../apps-script/AdminBackend.gs','utf8');
 function fixture(){
  let now=Date.now(),seq=0,held=false;
@@ -8,8 +9,8 @@ function fixture(){
  const proof=crypto.pbkdf2Sync(password,salt,600000,32,'sha256').toString('hex');
  const hash=crypto.createHash('sha256').update('jamie-admin-login-v1\n'+salt+'\n'+proof).digest('hex');
  const config={version:1,username,salt,iterations:600000,hash},props=new Map([['ADMIN_LOGIN',JSON.stringify(config)]]),cache=new Map();
- const c=vm.createContext({Date:Clock,Utilities:{DigestAlgorithm:{SHA_256:'sha256'},computeDigest:(alg,s)=>[...crypto.createHash('sha256').update(s).digest()],getUuid:()=>String(++seq).padStart(8,'0')+'-1234-1234-1234-123456789abc'},Session:{getActiveUser:()=>({getEmail:()=>''})},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)||null,setProperty:(k,v)=>props.set(k,v),deleteProperty:k=>props.delete(k)})},CacheService:{getScriptCache:()=>({get:k=>cache.get(k)||null,put:(k,v)=>cache.set(k,v),remove:k=>cache.delete(k)})},LockService:{getScriptLock:()=>({waitLock(){assert.equal(held,false);held=true;},releaseLock(){held=false;}})}});
- vm.runInContext(authSource+'\n'+backendSource,c);c.snapshot_=()=>({guests:['private fixture']});
+ const c=vm.createContext({Date:Clock,Utilities:{DigestAlgorithm:{SHA_256:'sha256'},computeHmacSha256Signature:(s,key)=>[...crypto.createHmac('sha256',key).update(s).digest()],computeDigest:(alg,s)=>[...crypto.createHash('sha256').update(s).digest()],getUuid:()=>String(++seq).padStart(8,'0')+'-1234-1234-1234-123456789abc'},Session:{getActiveUser:()=>({getEmail:()=>''})},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)||null,setProperty:(k,v)=>props.set(k,v),deleteProperty:k=>props.delete(k)})},CacheService:{getScriptCache:()=>({get:k=>cache.get(k)||null,put:(k,v)=>cache.set(k,v),remove:k=>cache.delete(k)})},LockService:{getScriptLock:()=>({waitLock(){assert.equal(held,false);held=true;},releaseLock(){held=false;}})}});
+ vm.runInContext(authSource+'\n'+backendSource+'\n'+bridgeSource,c);c.snapshot_=()=>({guests:['private fixture']});
  return {c,proof,password,username,config,props,cache,advance:ms=>now+=ms};
 }
 test('publieke loginconfig geeft uitsluitend zout en werklast terug',()=>{const f=fixture(),cfg=f.c.getAdminLoginConfig();assert.deepEqual(Object.keys(cfg).sort(),['iterations','salt']);assert.equal(cfg.iterations,600000);assert.equal(cfg.salt,f.config.salt);});
@@ -20,3 +21,13 @@ test('uitloggen trekt een sessie onmiddellijk serverzijdig in',()=>{const f=fixt
 test('sessie verloopt na één uur, ook als cache-entry blijft bestaan',()=>{const f=fixture(),session=f.c.loginAdmin(f.username,f.proof).session;f.advance(3600000);assert.throws(()=>f.c.adminApi(session,'snapshot'));});
 test('accountwijziging en verwijderde configuratie trekken oude sessies in',()=>{const f=fixture(),session=f.c.loginAdmin(f.username,f.proof).session;f.props.set('ADMIN_LOGIN',JSON.stringify({...f.config,hash:'0'.repeat(64)}));assert.throws(()=>f.c.adminApi(session,'snapshot'));f.props.delete('ADMIN_LOGIN');assert.throws(()=>f.c.getAdminLoginConfig(),/niet ingesteld/);assert.throws(()=>f.c.loginAdmin(f.username,f.proof));});
 test('browserafleiding komt overeen met onafhankelijke Node PBKDF2',async()=>{const f=fixture(),html=fs.readFileSync(__dirname+'/../apps-script/Admin.html','utf8'),start=html.indexOf('async function deriveLoginProof('),end=html.indexOf("$('loginForm').onsubmit",start);const browser=vm.createContext({crypto:crypto.webcrypto,TextEncoder,Uint8Array});vm.runInContext(html.slice(start,end),browser);assert.equal(await browser.deriveLoginProof(f.password,{salt:f.config.salt,iterations:600000}),f.proof);await assert.rejects(browser.deriveLoginProof(f.password,{salt:f.config.salt,iterations:1}));});
+
+function signed(f,request,options={}){
+ const secret='bridge-test-secret-'.repeat(4);f.props.set('ADMIN_BRIDGE_SECRET',secret);
+ const payload=JSON.stringify(request),stamp=options.stamp||String(Math.floor(Date.now()/1000)),nonce=options.nonce||crypto.randomBytes(32).toString('hex');
+ const signature=crypto.createHmac('sha256',secret).update('POST\n/admin\n'+stamp+'\n'+nonce+'\n'+payload).digest('hex');
+ return {postData:{contents:JSON.stringify({stamp,nonce,payload,signature})}};
+}
+test('serverbridge weigert ongetekende, gewijzigde en verlopen verzoeken',()=>{const f=fixture();assert.throws(()=>f.c.bridgeRequest_({}));const e=signed(f,{method:'getAdminLoginConfig',args:[]});const edited=JSON.parse(e.postData.contents);edited.payload='{}';assert.throws(()=>f.c.bridgeRequest_({postData:{contents:JSON.stringify(edited)}}));assert.throws(()=>f.c.bridgeRequest_(signed(f,{},{stamp:'1600000000'})));});
+test('serverbridge accepteert een ondertekend verzoek slechts eenmaal',()=>{const f=fixture(),e=signed(f,{method:'getAdminLoginConfig',args:[]});const r=f.c.bridgeRequest_(e);assert.equal(f.c.bridgeDispatch_(r).salt,f.config.salt);assert.throws(()=>f.c.bridgeRequest_(e),/al verwerkt/);});
+test('bridge geeft geen beheer zonder accountsessie en kent geen willekeurige functies',()=>{const f=fixture();assert.throws(()=>f.c.bridgeDispatch_({method:'setup_',args:[]}));assert.throws(()=>f.c.bridgeDispatch_({method:'adminApi',args:['a'.repeat(72),'snapshot',{}]}));const login=f.c.bridgeDispatch_({method:'loginAdmin',args:[f.username,f.proof]});assert.equal(f.c.bridgeDispatch_({method:'adminApi',args:[login.session,'snapshot',{}]}).guests[0],'private fixture');});

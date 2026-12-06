@@ -16,12 +16,26 @@
 <script>
 'use strict';
 let ADMIN_SESSION='<?= session ?>';
-const $=id=>document.getElementById(id),isDemo=typeof google==='undefined'||!google.script?.run;
+const $=id=>document.getElementById(id),STANDALONE=window.JAMIE_ADMIN_STANDALONE===true;
+const isDemo=!STANDALONE&&(typeof google==='undefined'||!google.script?.run);
 const ACCOUNT_LOGIN=!isDemo&&!ADMIN_SESSION;
 let data,selected=new Set(),pendingAction,sessionTimer;
 const h=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function notice(text,error=false){$('notice').textContent=text;$('notice').className='notice'+(error?' error':'');document.querySelectorAll('.dialogNotice').forEach(x=>x.remove());const dialog=document.querySelector('dialog[open] .dialogbody');if(error&&dialog){const p=document.createElement('p');p.className='notice error dialogNotice';p.setAttribute('role','alert');p.textContent=text;dialog.prepend(p);}}
-function authCall(method,...args){return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[method](...args));}
+async function authCall(method,...args){
+ if(!STANDALONE)return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[method](...args));
+ const endpoint=window.JAMIE_CONFIG?.adminApiUrl;
+ if(!endpoint)throw Error('De nieuwe beheerverbinding wordt nog ingesteld.');
+ const url=new URL(endpoint);if(url.protocol!=='https:'||url.username||url.password)throw Error('De beheerverbinding is niet correct ingesteld.');
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),65000);
+ try{
+  const response=await fetch(url.href,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify({method,args}),signal:controller.signal});
+  const result=await response.json();
+  if(!response.ok||result.ok!==true)throw Error(result.error||'De beheeractie is mislukt.');
+  return result.result;
+ }catch(err){if(err.name==='TypeError'||err.name==='AbortError')throw Error('De beheerverbinding is onderbroken. Vernieuw eerst het overzicht voor je een actie herhaalt.');throw err;}
+ finally{clearTimeout(timer);}
+}
 function showLogin(message=''){
  clearTimeout(sessionTimer);ADMIN_SESSION='';data=null;selected.clear();pendingAction=null;
  $('adminHeader').hidden=true;$('adminMain').hidden=true;$('loginPanel').hidden=false;
@@ -106,5 +120,5 @@ function demoApi(action,p){let result={};if(action==='snapshot')return structure
  return {result,snapshot:structuredClone(demoData)};
 }
 if(isDemo)$('demoBanner').hidden=false;
-if(ACCOUNT_LOGIN)showLogin();else{showAdmin();run('snapshot',{},isDemo?'Demo gereed. Probeer gasten toevoegen, importeren en mails klaarzetten.':'Beheer gereed.');}
+if(ACCOUNT_LOGIN)showLogin(STANDALONE&&!window.JAMIE_CONFIG?.adminApiUrl?'De nieuwe beheerverbinding wordt nog ingesteld.':'');else{showAdmin();run('snapshot',{},isDemo?'Demo gereed. Probeer gasten toevoegen, importeren en mails klaarzetten.':'Beheer gereed.');}
 </script></body></html>
