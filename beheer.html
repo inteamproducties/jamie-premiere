@@ -13,7 +13,11 @@
 <dialog id="mailDialog"><div class="dialogbody"><h2>Persoonlijke uitnodigingsmail</h2><p id="mailTo"></p><p><strong id="mailSubject"></strong></p><iframe id="mailFrame" title="Voorbeeld uitnodigingsmail" sandbox=""></iframe><div class="dialogactions"><button data-close>Sluiten</button></div></div></dialog>
 <dialog id="eventDialog"><form id="eventForm" class="dialogbody"><h2>Première instellen</h2><input id="eventCode" type="hidden"><label for="eventName">Naam</label><input id="eventName" required><label for="eventDate">Datum en uur (zoals getoond aan gasten)</label><input id="eventDate" required><label for="eventVenue">Locatie</label><input id="eventVenue" required><label for="eventAddress">Adres</label><input id="eventAddress"><div class="row"><div><label for="eventCapacity">Capaciteit</label><input id="eventCapacity" type="number" min="0" required></div><div><label for="eventDeadline">Antwoorddeadline (Brusselse tijd)</label><input id="eventDeadline" type="datetime-local"></div></div><label class="check"><input id="eventOpen" type="checkbox">Reservaties geopend</label><div class="dialogactions"><button type="button" data-close>Annuleren</button><button class="primary" type="submit">Opslaan</button></div></form></dialog>
 <dialog id="confirmDialog"><div class="dialogbody"><h2 id="confirmTitle"></h2><p id="confirmText"></p><div class="dialogactions"><button data-close>Annuleren</button><button class="primary" id="confirmAction">Klaarzetten</button></div></div></dialog>
-<script src="config.js"></script><script>window.JAMIE_ADMIN_STANDALONE=true;</script>
+<script>
+// Alleen publieke configuratie. Geen gasten, sleutels of wachtwoorden opnemen.
+window.JAMIE_CONFIG = { appsScriptUrl: 'https://script.google.com/macros/s/AKfycbxytV1UsULg7ANfSVaJhdHQeTCgkBlDKYOjFUiYfMV7g6wEpiqVJ8jZAuHiu6uwQVFe/exec', adminApiUrl: 'https://premieremail.inteam-producties.be/admin.php' };
+
+window.JAMIE_ADMIN_STANDALONE=true;</script>
 <script>
 'use strict';
 let ADMIN_SESSION='';
