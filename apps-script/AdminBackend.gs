@@ -6,7 +6,7 @@ function openAdmin_() {
   const session=Utilities.getUuid()+Utilities.getUuid();
   CacheService.getScriptCache().put('admin:'+session,JSON.stringify({email,expires:Date.now()+3600000}),3600);
   const t=HtmlService.createTemplateFromFile('Admin');t.session=session;
-  SpreadsheetApp.getUi().showModelessDialog(t.evaluate().setWidth(1200).setHeight(800),'Jamie · premièrebeheer');
+  SpreadsheetApp.getUi().showModelessDialog(t.evaluate().setWidth(1200).setHeight(800),'InTeam · premièrebeheer');
 }
 function requireAdmin_(session) {
   if(typeof session!=='string'||!/^[a-f0-9-]{72}$/.test(session)) throw new Error('Geen toegang tot het beheer.');
@@ -32,6 +32,7 @@ function adminApi(session,action,payload) {
       case 'active': result=setActive_(payload.key,payload.active);break;
       case 'settings': result=saveSettings_(payload);break;
       case 'event': result=saveEvent_(payload);break;
+      case 'mailDesign': result=saveMailDesign_(payload);break;
       default:throw new Error('Onbekende beheeractie.');
     }
     book_().getSheetByName('Logboek').appendRow([new Date(),email,action,JSON.stringify(result)]);
@@ -104,14 +105,28 @@ function saveSettings_(p) {
   const rs=rows_('Instellingen'),s=book_().getSheetByName('Instellingen');rs.forEach((r,i)=>{if(Object.prototype.hasOwnProperty.call(values,r[0]))s.getRange(i+1,2).setValue(typeof values[r[0]]==='string'?textCell_(values[r[0]]):values[r[0]]);});return {saved:true};
 }
 function saveEvent_(p) {
-  const rs=rows_('Evenementen'),i=rs.findIndex((r,i)=>i>0&&r[0]===p.code);if(i<1)throw new Error('Evenement niet gevonden.');
-  if(!String(p.name||'').trim()||!String(p.date||'').trim()||!String(p.venue||'').trim()) throw new Error('Vul naam, datum/uur en locatie in.');
+  const rs=rows_('Evenementen'),code=String(p.code||'').trim();
+  if(!/^[a-z0-9][a-z0-9-]{0,59}$/.test(code))throw new Error('Gebruik voor de code kleine letters, cijfers en streepjes (maximaal 60 tekens).');
+  const i=rs.findIndex((r,i)=>i>0&&r[0]===code);
+  if(p.create===true&&i>=1)throw new Error('Deze code bestaat al. Kies een unieke code.');
+  if(p.create!==true&&i<1)throw new Error('Voorstelling niet gevonden.');
+  for(const key of ['name','title','date','venue'])if(!String(p[key]||'').trim()||String(p[key]).length>200)throw new Error('Vul voorstelling, première, datum/uur en locatie in (maximaal 200 tekens).');
+  if(String(p.address||'').length>300)throw new Error('Het adres is te lang.');
   const capacity=Number(p.capacity),deadline=p.deadline?new Date(p.deadline):'';
-  if(!Number.isInteger(capacity)||capacity<0) throw new Error('Capaciteit moet een positief geheel getal of 0 zijn.');
-  if(deadline&&!Number.isFinite(deadline.getTime())) throw new Error('Ongeldige antwoorddeadline.');
-  const used=rows_('Gasten').slice(1).reduce((n,r)=>n+(r[2]===p.code&&r[6]==='Ja'?Number(r[7])||0:0),0);
-  if(capacity>0&&capacity<used) throw new Error('Capaciteit kan niet onder het reeds bevestigde aantal liggen.');
-  book_().getSheetByName('Evenementen').getRange(i+1,1,1,8).setValues([[p.code,textCell_(p.name),textCell_(p.date),textCell_(p.venue),textCell_(p.address||''),deadline,capacity,p.open===true]]);return {saved:true};
+  if(!Number.isInteger(capacity)||capacity<0)throw new Error('Capaciteit moet een positief geheel getal of 0 zijn.');
+  if(deadline&&!Number.isFinite(deadline.getTime()))throw new Error('Ongeldige antwoorddeadline.');
+  const used=rows_('Gasten').slice(1).reduce((n,r)=>n+(r[2]===code&&r[6]==='Ja'?Number(r[7])||0:0),0);
+  if(capacity>0&&capacity<used)throw new Error('Capaciteit kan niet onder het reeds bevestigde aantal liggen.');
+  const row=[code,textCell_(p.name),textCell_(p.date),textCell_(p.venue),textCell_(p.address||''),deadline,capacity,p.open===true,textCell_(p.title)];
+  const sheet=book_().getSheetByName('Evenementen');
+  if(i<1)appendRows_(sheet,[row.concat(JSON.stringify(createMailEngine_().normalize({})))],10);
+  else sheet.getRange(i+1,1,1,9).setValues([row]);
+  return {saved:true,code};
+}
+function saveMailDesign_(p) {
+  const rs=rows_('Evenementen'),i=rs.findIndex((r,i)=>i>0&&r[0]===p.code);if(i<1)throw new Error('Voorstelling niet gevonden.');
+  const design=createMailEngine_().normalize(p.design),raw=JSON.stringify(design);if(raw.length>45000)throw new Error('De gezamenlijke mailteksten zijn te lang. Gebruik maximaal 45.000 tekens.');
+  book_().getSheetByName('Evenementen').getRange(i+1,10).setValue(raw);return {saved:true};
 }
 function processMailQueue_() {
   // Always run the trigger in the designated InTeam sender account.

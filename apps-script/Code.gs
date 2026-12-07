@@ -1,7 +1,7 @@
-/* Jamie première — bind dit project aan een PRIVATE Google Sheet. */
+/* InTeam première — bind dit project aan een PRIVATE Google Sheet. */
 const HEADERS_ = ['Naam','E-mail','Evenement','Max plaatsen','Sleutel','Persoonlijke link','Antwoord','Aantal','Gezelschap','Bijgewerkt','Uitnodiging verstuurd','Bevestigingsmail','Actief','Verzendstatus'];
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Jamie première')
+  SpreadsheetApp.getUi().createMenu('InTeam première')
     .addItem('Beheer openen', 'openAdmin_')
     .addSeparator()
     .addItem('1. Werkboek instellen / bijwerken', 'setup_')
@@ -18,14 +18,14 @@ function setup_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   PropertiesService.getScriptProperties().setProperty('SHEET_ID', ss.getId());
   createSheet_(ss,'Gasten', [HEADERS_]);
-  createSheet_(ss,'Evenementen', [['Code','Naam','Datum en uur','Locatie','Adres','Antwoorddeadline','Capaciteit','Open'],['antwerpen','Première Antwerpen','Zaterdag 16 januari 2027 · 20 uur','Arenberg, Antwerpen','','',0,false],['gent','Première Gent','Datum en uur nog in te vullen','NTGent, Gent','','',0,false]]);
+  createSheet_(ss,'Evenementen', [['Code','Naam','Datum en uur','Locatie','Adres','Antwoorddeadline','Capaciteit','Open','Voorstelling','Mailopmaak']]);
   createSheet_(ss,'Instellingen', [['Instelling','Waarde'],['Publieke URL',''],['Afzendernaam','InTeam Producties'],['Antwoordadres','premiere@inteam-producties.be'],['Verzenden actief',false]]);
   createSheet_(ss,'Mailwachtrij', [QUEUE_HEADERS_]);
   createSheet_(ss,'Logboek', [['Tijdstip','Beheerder','Actie','Details']]);
   const triggers=ScriptApp.getProjectTriggers();
   triggers.filter(t=>t.getHandlerFunction()==='sendConfirmations_').forEach(t=>ScriptApp.deleteTrigger(t));
   if (!triggers.some(t=>t.getHandlerFunction()==='processMailQueue_')) ScriptApp.newTrigger('processMailQueue_').timeBased().everyMinutes(10).create();
-  ss.toast('Werkboek gereed. Open Jamie première → Beheer openen. Bestaande instellingen zijn behouden.');
+  ss.toast('Werkboek gereed. Open InTeam première → Beheer openen. Bestaande instellingen zijn behouden.');
 }
 function createSheet_(ss,name,data) {
   if (ss.getSheetByName(name)) return;
@@ -40,7 +40,9 @@ function locked_(fn) { const l=LockService.getScriptLock(); l.waitLock(20000); t
 function event_(code) {
   const r=rows_('Evenementen').slice(1).find(r=>r[0]===code);
   if(!r) throw new Error('Dit evenement is niet beschikbaar.');
-  return {code:r[0],name:String(r[1]),date:String(r[2]),venue:String(r[3]),address:String(r[4]),deadline:r[5] ? new Date(r[5]).getTime():null,capacity:Number(r[6]),open:truth_(r[7])};
+  const title=String(r[8]||(['antwerpen','gent'].includes(r[0])?'Everybody’s Talking About Jamie':r[1]));
+  const design=createMailEngine_().normalize(r[9]?JSON.parse(r[9]):{});
+  return {title,design,code:r[0],name:String(r[1]),date:String(r[2]),venue:String(r[3]),address:String(r[4]),deadline:r[5] ? new Date(r[5]).getTime():null,capacity:Number(r[6]),open:truth_(r[7])};
 }
 function validateGuest_(r) {
   if(!String(r[0]).trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(r[1]).trim())) throw new Error('Vul een naam en geldig e-mailadres in.');
@@ -65,7 +67,7 @@ function findGuest_(token) {
   if(i<1) throw new Error('Deze uitnodiging is niet beschikbaar. Neem contact op met InTeam Producties.');
   return {r:rs[i],row:i+1,all:rs};
 }
-function view_(r,ev) { return {name:String(r[0]),max:Number(r[3]),status:String(r[6]||''),count:Number(r[7]||1),companions:String(r[8]||''),event:ev,closed:!ev.open||(ev.deadline!==null&&(!Number.isFinite(ev.deadline)||Date.now()>ev.deadline))}; }
+function view_(r,ev) { const guestEvent={...ev,design:{background:ev.design.background,accent:ev.design.accent,textColor:ev.design.textColor,imageUrl:ev.design.imageUrl,welcome:ev.design.welcome}};return {name:String(r[0]),max:Number(r[3]),status:String(r[6]||''),count:Number(r[7]||1),companions:String(r[8]||''),event:guestEvent,closed:!ev.open||(ev.deadline!==null&&(!Number.isFinite(ev.deadline)||Date.now()>ev.deadline))}; }
 function getInvitation(token) { const g=findGuest_(token); return view_(g.r,event_(g.r[2])); }
 function saveReservation(token,payload) {
   return locked_(()=>{
@@ -91,14 +93,10 @@ function saveReservation(token,payload) {
 }
 function esc_(v) { return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function mailOptions_(r,confirmation,cfg,reminder) {
-  const ev=event_(r[2]);
-  const title=confirmation?(r[6]==='Ja'?'Je bent erbij!':'Je afmelding is ontvangen'):(reminder?'Mogen we jou verwelkomen?':'Jij bent uitgenodigd');
-  const text=confirmation?(r[6]==='Ja'?'We bevestigen je reservatie voor '+r[7]+' persoon/personen.':'Bedankt om ons te laten weten dat je er niet bij kunt zijn.'):'We nodigen je van harte uit voor de feestelijke première van Everybody’s Talking About Jamie. Je uitnodiging is geldig voor maximaal '+r[3]+' personen.';
-  const url=r[5]; if(!/^https:\/\//.test(url)) throw new Error('Genereer eerst een geldige link.');
-  const options={to:String(r[1]).trim(),subject:title+' · Everybody’s Talking About Jamie',name:String(cfg.Afzendernaam||'InTeam Producties'),body:'Hallo '+r[0]+',\n\n'+text+'\n'+ev.name+'\n'+ev.date+'\n'+ev.venue+'\n\nBekijk je uitnodiging: '+url,htmlBody:'<div style="background:#321854;color:#fff;padding:36px;font:17px/1.6 Arial,sans-serif;max-width:640px;margin:auto"><p style="letter-spacing:3px">INTEAM PRODUCTIES NODIGT JE UIT</p><h1 style="color:#f6c6e2">'+esc_(title)+'</h1><h2>Hallo '+esc_(r[0])+',</h2><p>'+esc_(text)+'</p><p><b>'+esc_(ev.name)+'</b><br>'+esc_(ev.date)+'<br>'+esc_(ev.venue)+'</p><p><a style="display:inline-block;background:#efb9da;color:#321854;padding:16px 24px;text-decoration:none;font-weight:bold" href="'+esc_(url)+'">Bekijk je persoonlijke uitnodiging</a></p><p style="font-size:14px">Deze link is persoonlijk. Bewaar hem om je antwoord te wijzigen.</p></div>'};
-  options.from='premiere@inteam-producties.be';
-  options.replyTo='premiere@inteam-producties.be';
-  return options;
+  const ev=event_(r[2]),type=confirmation?(r[6]==='Ja'?'bevestiging':'afmelding'):(reminder?'herinnering':'uitnodiging');
+  const vars={naam:String(r[0]),voorstelling:ev.title,premiere:ev.name,datum:ev.date,locatie:ev.venue,adres:ev.address,aantal:r[7],maxplaatsen:r[3],link:r[5]};
+  const rendered=createMailEngine_().render(ev.design,type,vars);
+  return Object.assign(rendered,{to:String(r[1]).trim(),name:String(cfg.Afzendernaam||'InTeam Producties'),from:'premiere@inteam-producties.be',replyTo:'premiere@inteam-producties.be'});
 }
 function relayRequest_(method,path,payload) {
   const props=PropertiesService.getScriptProperties(),base=String(props.getProperty('MAIL_RELAY_URL')||'').replace(/\/$/,''),secret=props.getProperty('MAIL_RELAY_SECRET')||'';
@@ -152,5 +150,5 @@ function doGet(e) {
     return t.evaluate().setTitle('Jamie · Beheer aanmelden').addMetaTag('viewport','width=device-width, initial-scale=1');
   }
   const t=HtmlService.createTemplateFromFile('Index');
-  return t.evaluate().setTitle('Jouw première · Jamie').addMetaTag('viewport','width=device-width, initial-scale=1').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  return t.evaluate().setTitle('Jouw première · InTeam Producties').addMetaTag('viewport','width=device-width, initial-scale=1').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }

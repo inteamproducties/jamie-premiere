@@ -13,7 +13,7 @@ function bridgeRequest_(e) {
   let envelope;try{envelope=JSON.parse(raw);}catch(err){throw new Error('Ongeldig beheerverzoek.');}
   const {stamp,nonce,payload,signature}=envelope||{};
   if(typeof stamp!=='string'||!/^\d{10}$/.test(stamp)||Math.abs(Date.now()/1000-Number(stamp))>300||typeof nonce!=='string'||!/^[a-f0-9]{64}$/.test(nonce)||typeof payload!=='string'||payload.length>900000||typeof signature!=='string'||!/^[a-f0-9]{64}$/.test(signature))throw new Error('Ongeldig beheerverzoek.');
-  const expected=Utilities.computeHmacSha256Signature('POST\n/admin\n'+stamp+'\n'+nonce+'\n'+payload,secret).map(x=>('0'+((x+256)%256).toString(16)).slice(-2)).join('');
+  const expected=Utilities.computeHmacSha256Signature('POST\n/admin\n'+stamp+'\n'+nonce+'\n'+payload,secret,Utilities.Charset.UTF_8).map(x=>('0'+((x+256)%256).toString(16)).slice(-2)).join('');
   if(!authEqual_(expected,signature))throw new Error('Ongeldig beheerverzoek.');
   const lock=LockService.getScriptLock();lock.waitLock(10000);
   try {const cache=CacheService.getScriptCache(),key='bridge:'+nonce;if(cache.get(key))throw new Error('Dit beheerverzoek is al verwerkt.');cache.put(key,'1',600);}
