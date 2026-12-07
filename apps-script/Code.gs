@@ -104,9 +104,9 @@ function relayRequest_(method,path,payload) {
   const props=PropertiesService.getScriptProperties(),base=String(props.getProperty('MAIL_RELAY_URL')||'').replace(/\/$/,''),secret=props.getProperty('MAIL_RELAY_SECRET')||'';
   if(!/^https:\/\/[^?#]+$/.test(base)||secret.length<32) throw new Error('De one.com-verzendservice is nog niet gekoppeld.');
   const body=payload?JSON.stringify(payload):'',stamp=String(Math.floor(Date.now()/1000));
-  const signature=Utilities.computeHmacSha256Signature(method+'\n'+path+'\n'+stamp+'\n'+body,secret).map(x=>('0'+((x+256)%256).toString(16)).slice(-2)).join('');
+  const signature=Utilities.computeHmacSha256Signature(method+'\n'+path+'\n'+stamp+'\n'+body,secret,Utilities.Charset.UTF_8).map(x=>('0'+((x+256)%256).toString(16)).slice(-2)).join('');
   const options={method:method.toLowerCase(),headers:{'X-Jamie-Timestamp':stamp,'X-Jamie-Signature':signature},muteHttpExceptions:true,followRedirects:false};
-  if(body){options.contentType='application/json';options.payload=body;}
+  if(body){options.contentType='application/json; charset=utf-8';options.payload=Utilities.newBlob(body,'application/json').getBytes();}
   const response=UrlFetchApp.fetch(base+path+'.php',options);
   if(response.getResponseCode()!==200) throw new Error('Verzendservice gaf fout '+response.getResponseCode()+'. Controleer de mailstatus voor je opnieuw verstuurt.');
   const result=JSON.parse(response.getContentText());
