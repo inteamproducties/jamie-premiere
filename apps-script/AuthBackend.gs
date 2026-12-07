@@ -1,6 +1,8 @@
 /* Accountconfiguratie staat uitsluitend in private Script Properties. */
 const ADMIN_LOGIN_ITERATIONS_=600000;
-const ADMIN_SESSION_SECONDS_=3600;
+const ADMIN_SESSION_SECONDS_=30*24*3600;
+const ADMIN_SESSION_LIMIT_=20;
+function storedAdminSessions_(){let saved;try{saved=JSON.parse(PropertiesService.getScriptProperties().getProperty('ADMIN_SESSIONS_V1')||'{}');}catch(e){}return saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{};}
 function adminLoginConfig_() {
   let c;try {c=JSON.parse(PropertiesService.getScriptProperties().getProperty('ADMIN_LOGIN')||'null');}catch(e){}
   if(!c||c.version!==1||typeof c.username!=='string'||!c.username||c.username.length>100||!/^[a-f0-9]{64}$/.test(c.salt)||!/^[a-f0-9]{64}$/.test(c.hash)||c.iterations!==ADMIN_LOGIN_ITERATIONS_) throw new Error('De beheerlogin is nog niet ingesteld.');
@@ -22,18 +24,29 @@ function loginAdmin(username,proof) {
     if(!matchUser||!matchProof){state.count++;props.setProperty('ADMIN_LOGIN_FAILURES',JSON.stringify(state));throw new Error('Gebruikersnaam of wachtwoord is onjuist.');}
     props.deleteProperty('ADMIN_LOGIN_FAILURES');
     const session=Utilities.getUuid()+Utilities.getUuid(),expires=now+ADMIN_SESSION_SECONDS_*1000;
-    CacheService.getScriptCache().put('login-admin:'+authHash_(session),JSON.stringify({username:c.username,version:authHash_(JSON.stringify(c)),expires}),ADMIN_SESSION_SECONDS_);
+    const version=authHash_(JSON.stringify(c)),sessions=storedAdminSessions_();
+    for(const key of Object.keys(sessions))if(!sessions[key]||sessions[key].expires<=now||sessions[key].version!==version)delete sessions[key];
+    const ordered=Object.keys(sessions).sort((a,b)=>sessions[a].expires-sessions[b].expires);
+    while(ordered.length>=ADMIN_SESSION_LIMIT_)delete sessions[ordered.shift()];
+    sessions[authHash_(session)]={username:c.username,version,expires};
+    props.setProperty('ADMIN_SESSIONS_V1',JSON.stringify(sessions));
     return {session,expires};
   } finally {lock.releaseLock();}
 }
 function accountSession_(session) {
-  const saved=CacheService.getScriptCache().get('login-admin:'+authHash_(session));if(!saved)return null;
-  let auth;try {auth=JSON.parse(saved);}catch(e){return null;}
+  if(typeof session!=='string'||!/^[a-f0-9-]{72}$/.test(session))return null;
+  let auth=storedAdminSessions_()[authHash_(session)];
+  // Allow existing one-hour sessions to finish during the migration.
+  if(!auth){const saved=CacheService.getScriptCache().get('login-admin:'+authHash_(session));if(!saved)return null;try{auth=JSON.parse(saved);}catch(e){return null;}}
+  if(!auth||!Number.isFinite(auth.expires))return null;
   if(auth.expires<=Date.now())return null;
   const c=adminLoginConfig_();if(auth.username!==c.username||auth.version!==authHash_(JSON.stringify(c)))return null;
   return auth.username;
 }
 function logoutAdmin(session) {
-  if(typeof session==='string'&&/^[a-f0-9-]{72}$/.test(session))CacheService.getScriptCache().remove('login-admin:'+authHash_(session));
+  if(typeof session==='string'&&/^[a-f0-9-]{72}$/.test(session)){
+    const lock=LockService.getScriptLock();lock.waitLock(10000);
+    try{const hash=authHash_(session),sessions=storedAdminSessions_();delete sessions[hash];PropertiesService.getScriptProperties().setProperty('ADMIN_SESSIONS_V1',JSON.stringify(sessions));CacheService.getScriptCache().remove('login-admin:'+hash);}finally{lock.releaseLock();}
+  }
   return {loggedOut:true};
 }
