@@ -1,5 +1,7 @@
 <?php
-declare(strict_types=1);
+// one.com PHP 8.5 mail wrapper passes an internal null parameter.
+// Weak scalar coercion is required here; request fields are explicitly validated below.
+declare(strict_types=0);
 
 final class RelayError extends RuntimeException {
     public function __construct(public int $status, string $message) { parent::__construct($message); }
