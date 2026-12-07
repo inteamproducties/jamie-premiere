@@ -128,13 +128,13 @@ Beheerlink: https://inteamproducties.github.io/jamie-premiere/beheer.html
 
 De publieke uitnodigings-URL in de Sheet is ingesteld op `https://inteamproducties.github.io/jamie-premiere/`. Gastgegevens, accountconfiguratie en echte wachtwoorden staan uitsluitend buiten deze repository. Versturen staat nog uit; de one.com-koppeling vereist nog private serverconfiguratie en een werkend HTTPS-certificaat.
 
-## Beheer zonder Google-accountconflicten — migratie voorbereid
+## Beheer zonder Google-accountconflicten — actief sinds 7 december 2026
 
-De bestaande Apps Script-beheerpagina kan in browsers met meerdere aangemelde Google-accounts een Google Drive-fout tonen. De nieuwe variant `beheer-standalone.html` houdt het hele beheerscherm op GitHub Pages. Een PHP-serverproxy op one.com maakt de verbinding met Google zonder browsercookies of Google-login van de beheerder. De bestaande accountlogin blijft gelden; meerdere mensen kunnen onafhankelijk tegelijk aanmelden en uitloggen. Sessies blijven per browser gescheiden. De oude beheerlink blijft tijdens de migratie werken zoals voordien.
+De bestaande Apps Script-beheerpagina kan in browsers met meerdere aangemelde Google-accounts een Google Drive-fout tonen. De nieuwe variant `beheer-standalone.html` houdt het hele beheerscherm op GitHub Pages. Een PHP-serverproxy op one.com maakt de verbinding met Google zonder browsercookies of Google-login van de beheerder. De bestaande accountlogin blijft gelden; meerdere mensen kunnen onafhankelijk tegelijk aanmelden en uitloggen. Sessies blijven per browser gescheiden. De vaste beheerlink `beheer.html` toont nu rechtstreeks het zelfstandige scherm en verwijst niet meer door naar Google.
 
-De nieuwe serverbestanden en het nieuwe Google-script staan klaar, maar zijn nog niet op de productieserver geïnstalleerd of geactiveerd. De beheerproxy moet worden ingesteld en via HTTPS worden getest vóór de vaste beheerlink wordt omgezet. De nieuwe pagina toont daarom voorlopig expliciet dat de verbinding nog wordt ingesteld. `adminApiUrl` blijft leeg totdat de productieserver klaar is.
+De serverbestanden, private configuratie en Google-serverbrug zijn geïnstalleerd. Op 7 december 2026 is HTTPS met normale certificaatcontrole bereikbaar en gaf de volledige one.com→Google-route een geldig antwoord. `adminApiUrl` wijst naar de beveiligde beheerproxy. De mailverzending blijft uit.
 
-Benodigd voor activering:
+Installatiestappen voor onderhoud of herinstallatie:
 
 1. Werkend one.com HTTPS-certificaat en toegang tot de File Manager.
 2. Plaats `admin.php` en `admin-proxy.php`, plus de bijgewerkte root `.htaccess`, in de servicemap. Controleer PHP cURL en de private mapbeveiliging.
@@ -146,3 +146,5 @@ Benodigd voor activering:
 De server accepteert alleen vier expliciete operaties, ondertekent ieder Google-verzoek met HMAC en een korte geldigheid en volgt uitsluitend de eenmalige ContentService-doorverwijzing naar Google. Iedere beheeractie vereist daarnaast de bestaande accountsessie. CORS staat alleen de geconfigureerde eigen origin toe. Requests gebruiken geen cookies en worden bij een onzekere uitkomst niet automatisch herhaald.
 
 Validatie: `node --test tests/*.test.cjs` en `php tests/admin-proxy.test.php`. Deze controles vervangen geen live HTTPS-/Apache-/Google-verbindingstest. De Google ContentService-redirect is beschreven op https://developers.google.com/apps-script/guides/content#redirects.
+
+Activatie 7 december 2026: vaste beheerlink omgezet naar het zelfstandige scherm nadat HTTPS en de serverroute waren gecontroleerd. De aanmeldgegevens blijven buiten GitHub.
