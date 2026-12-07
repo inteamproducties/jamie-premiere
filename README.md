@@ -1,48 +1,5 @@
-# InTeam · premièrebeheer
+# InTeam Premièrebeheer is verhuisd
 
-Een algemeen premièrebeheer voor InTeam Producties. Voeg voorstellingen en premières toe, beheer gasten en persoonlijke reservatielinks, en maak per voorstelling de mails en welkomstpagina op. Google Sheets bewaart de gegevens, Google Apps Script verwerkt ze en de one.com-service verstuurt mails vanuit premiere@inteam-producties.be.
+Gebruik [het algemene premièrebeheer](https://inteamproducties.github.io/premierebeheer/).
 
-## Gebruik
-
-- **Voorstellingen**: voeg een voorstelling met een unieke code, titel, première, datum/uur, locatie, antwoorddeadline en capaciteit toe. Nieuwe voorstellingen staan standaard gesloten. Voor meerdere premières van dezelfde productie voeg je afzonderlijke codes toe met dezelfde voorstellingstitel.
-- **Mailopmaak**: kies de voorstelling en het mailtype: uitnodiging, herinnering, reservatiebevestiging of afmelding. Bewerk onderwerp, titel, tekst, knop en voetregel. Gebruik Vet/Cursief en persoonlijke velden. Afbeelding, kleuren en welkomsttekst gelden voor de hele voorstelling.
-- **Voorbeeld**: de editor gebruikt fictieve gegevens van Jan Voorbeeld en dezelfde renderer als de server. Opslaan verstuurt niets. Wachtende mails gebruiken het ontwerp dat geldt op het verzendmoment.
-- **Gastenlijst**: voeg gasten toe of importeer vier kolommen: Naam, E-mail, Evenementcode en Max plaatsen. De code staat op de voorstellingskaart. Persoonlijke links en bestaande antwoorden blijven behouden bij wijzigen van voorstellingsteksten.
-- **Mailwachtrij**: zet mails klaar en verwerk ze wanneer verzending actief staat. Onzekere verzendingen worden nooit automatisch opnieuw geprobeerd.
-
-Persoonlijke velden: `{naam}`, `{voorstelling}`, `{premiere}`, `{datum}`, `{locatie}`, `{adres}`, `{aantal}`, `{maxplaatsen}`, `{link}`. De persoonlijke uitnodigingsknop blijft altijd aanwezig. Vrije HTML is niet nodig en wordt als tekst weergegeven.
-
-## Gegevens en compatibiliteit
-
-Bestaande Jamie-gasten, reservaties, evenementcodes en links blijven geldig. De repositorynaam en bestaande openbare routes blijven behouden om links niet te breken. De interface heet InTeam Premièrebeheer.
-
-De private Sheet bevat Gasten, Evenementen, Instellingen, Mailwachtrij en Logboek. Evenementen behoudt kolommen A:H en gebruikt aanvullend I **Voorstelling** en J **Mailopmaak** (JSON). Oude Jamie-rijen zonder I/J krijgen automatisch een titel en standaardopmaak. Een ontwerp aanpassen verandert geen bestaande reservaties. Houd kolom J intact en gebruik de visuele editor.
-
-Afbeeldingen moeten publiek toegankelijk zijn via HTTPS. De server haalt ze niet op; het mailprogramma of de gastbrowser laadt de afbeelding. Persoonsgegevens, uitnodigingssleutels, wachtwoorden en servicesleutels horen nooit in GitHub.
-
-## Demo en verificatie
-
-Start `python3 -m http.server 8765 --bind 127.0.0.1` vanuit deze map. Open `beheer-demo.html` of `demo.html?demo=1`. Demo’s bevatten fictieve gegevens en versturen geen mails. Wijzigingen verdwijnen bij herladen.
-
-Genereer na wijzigingen aan het beheertemplate of de renderer de statische pagina’s opnieuw:
-
-```sh
-python3 scripts/build-standalone-admin.py
-node --test tests/*.test.cjs
-```
-
-De mailservice accepteert maximaal de ingestelde rolling-24-uurslimiet (standaard 100). De PHP-mailfunctie van one.com vereist scalar coercion in relay.php wegens een interne null-parameter in hun PHP 8.5-mailwrapper. Alle verzoekvelden worden afzonderlijk gevalideerd. HTTPS en ondertekende verzoeken blijven verplicht.
-
-## Installatie en onderhoud
-
-Gebruik het private werkboek en Apps Script-project van het InTeam-account. Plaats Code.gs, AdminBackend.gs, AuthBackend.gs, BridgeBackend.gs en MailTemplate.gs, de HTML-bestanden Index en Admin en het manifest uit apps-script in het project. MailTemplate.gs kan bij installatie ook achteraan Code.gs worden opgenomen: gebruik de renderer slechts één keer.
-
-Voer setup_ uitsluitend uit vanuit het bedoelde werkboek en het InTeam-account. De functie bewaart bestaande tabbladen, registreert het werkboek en installeert één trigger voor processMailQueue_ om de tien minuten. De Sheet blijft privé.
-
-Private Script Properties: SHEET_ID, SENDER_EMAIL, ADMIN_LOGIN, MAIL_RELAY_URL, MAIL_RELAY_SECRET en ADMIN_BRIDGE_SECRET. De mail- en beheersleutels zijn verschillend. Gebruik de voorbeeldconfiguratie in mail-service als handleiding voor one.com; bewaar de echte configuratie uitsluitend in private/config.php. Die map moet via Apache afgeschermd blijven.
-
-Het beheer blijft rechtstreeks op GitHub Pages staan. config.js bevat alleen de publieke Apps Script-URL en de HTTPS-beheerproxy. admin.php ondertekent elk verzoek naar Google; alleen expliciete operaties worden doorgelaten. Iedere beheeractie vereist ook een geldige accountsessie. Google-accountcookies zijn niet nodig voor medebeheerders. De login gebruikt PBKDF2, 600.000 iteraties, een serververifier en afzonderlijke sessies van 30 dagen. De browser bewaart alleen het sessietoken en de einddatum, geen wachtwoord. Uitloggen trekt het token meteen serverzijdig in. De server bewaart maximaal 20 actieve sessies als tokenhashes in private Script Properties, zodat cacheverlies niemand opnieuw laat aanmelden.
-
-Publiceer eerst de bijgewerkte Apps Script-webapp onder dezelfde implementatie-URL en daarna de gegenereerde GitHub-pagina’s. De PHP-service en bestaande persoonlijke links blijven dezelfde. Markeer de uitgebreide Evenementen-kolommen I en J als Voorstelling en Mailopmaak. Bestaande rijen hoeven niet opnieuw aangemaakt te worden.
-
-Bij een nieuwe omgeving: controleer Apache-afscherming, HTTPS, ondertekende status, inloggen, lezen, een beheerwijziging en één geautoriseerde testmail. Schakel algemene verzending pas in wanneer de inhoud en de verzendservice zijn gecontroleerd. De huidige productieomgeving heeft een geslaagde testuitnodiging afgeleverd op 7 december 2026.
+De actuele broncode staat in [inteamproducties/premierebeheer](https://github.com/inteamproducties/premierebeheer). Deze oudere repository houdt alleen de eerdere webadressen bruikbaar via een doorverwijzing.

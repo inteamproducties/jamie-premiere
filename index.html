@@ -1,9 +1,1 @@
-<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>InTeam · Première</title><style>html,body{margin:0;background:#142e36;color:white;font:17px Arial,sans-serif}iframe{display:block;width:100%;height:1600px;border:0}p{padding:24px}a{color:#f2ce9b}</style></head><body><p id="message">De live uitnodigingspagina wordt nog gekoppeld.<br><br><a href="demo.html?demo=1">Bekijk de persoonlijke uitnodiging</a><br><br><a href="beheer-demo.html">Probeer het gastenbeheer</a><br><br>Beide voorbeelden gebruiken fictieve gegevens en versturen geen mails.</p><script src="config.js?v=20261207-inteam"></script><script>
-const token=new URLSearchParams(location.search).get('uitnodiging');
-if(window.JAMIE_CONFIG?.appsScriptUrl && token && /^[a-f0-9-]{72}$/.test(token)){
- const url=new URL(window.JAMIE_CONFIG.appsScriptUrl);
- if(url.origin==='https://script.google.com'&&/^\/macros\/s\/[^/]+\/exec$/.test(url.pathname)){
- url.searchParams.set('uitnodiging',token);const frame=document.createElement('iframe');frame.title='Jouw persoonlijke première-uitnodiging';frame.referrerPolicy='no-referrer';frame.src=url.href;document.getElementById('message').replaceWith(frame);
- }
-}
-</script></body></html>
+<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><title>InTeam Premièrebeheer</title><style>body{margin:0;padding:48px;background:#00314d;color:#f4eddc;font:17px/1.6 Arial,sans-serif}a{color:#68c9c4}</style></head><body><p>InTeam Premièrebeheer wordt geopend…</p><p><a href="https://inteamproducties.github.io/premierebeheer/">Open het premièrebeheer</a></p><script>location.replace("https://inteamproducties.github.io/premierebeheer/"+location.search+location.hash);</script></body></html>
